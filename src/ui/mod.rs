@@ -1,4 +1,6 @@
 pub mod charts;
+pub mod components;
+pub mod icons;
 pub mod audit;
 pub mod devtools;
 pub mod containers;

@@ -3,11 +3,11 @@ use crate::app::Message;
 use crate::docker::backup::{BackupReport, RestoreReport};
 use crate::theme;
 use crate::ui::charts::format_bytes;
+use crate::ui::components::{self, hrow};
+use crate::ui::icons;
 use crate::ui::modals::{error_banner, muted, overlay, success_banner, toggle};
-use iced::widget::{
-    button, column, container, horizontal_rule, row, scrollable, Space,
-};
-use iced::{Alignment, Element, Length};
+use iced::widget::{button, column, container, scrollable, Space};
+use iced::{Element, Length};
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -108,42 +108,57 @@ fn scan_archives(dir: &Path) -> Vec<PathBuf> {
 }
 
 pub fn view<'a>(state: &'a BackupState) -> Element<'a, Message> {
-    let header = row![
-        column![
-            text("Backup & restore").size(19).color(theme::palette().text_primary),
-            text(format!("Container \"{}\"", state.container_name))
-                .size(11)
-                .color(theme::palette().text_muted),
-        ]
-        .spacing(3),
-        Space::with_width(Length::Fill),
-        button(text("Close").size(13))
-            .padding([8, 12])
-            .style(theme::secondary_button)
-            .on_press(Message::CloseBackup),
-    ]
-    .align_y(Alignment::Center);
+    let p = theme::palette();
 
-    let mut modes = row![].spacing(6);
+    let header = hrow(
+        10,
+        vec![
+            components::icon_badge(icons::BACKUP, p.accent_cyan),
+            column![
+                text("Backup & restore").size(18).color(p.text_primary),
+                text(format!("Container \"{}\"", state.container_name))
+                    .size(10)
+                    .color(p.text_muted),
+            ]
+            .spacing(2)
+            .into(),
+            components::spacer(),
+            components::action_button(
+                icons::CLOSE,
+                "Close",
+                components::ButtonKind::Ghost,
+                Some(Message::CloseBackup),
+            ),
+        ],
+    );
+
+    let mut modes = vec![];
     for mode in BackupMode::ALL {
-        modes = modes.push(toggle(mode.label(), mode == state.mode, Message::BackupModeChanged(mode)));
+        modes.push(toggle(mode.label(), mode == state.mode, Message::BackupModeChanged(mode)));
     }
+    let modes = hrow(5, modes);
 
     let mut backup_section = column![
-        text("CREATE BACKUP").size(9).color(theme::palette().text_muted),
+        text("CREATE BACKUP").size(9).color(p.text_muted),
         modes,
         muted(state.mode.description()),
-        toggle(
-            if state.include_volumes {
-                "Include volumes: on"
-            } else {
-                "Include volumes: off"
-            },
-            state.include_volumes,
-            Message::BackupIncludeVolumesToggled(!state.include_volumes),
+        hrow(
+            8,
+            vec![
+                toggle(
+                    if state.include_volumes {
+                        "Include volumes: on"
+                    } else {
+                        "Include volumes: off"
+                    },
+                    state.include_volumes,
+                    Message::BackupIncludeVolumesToggled(!state.include_volumes),
+                ),
+                components::spacer(),
+            ],
         ),
         column![
-            text("DESTINATION DIRECTORY").size(9).color(theme::palette().text_muted),
+            text("DESTINATION DIRECTORY").size(9).color(p.text_muted),
             crate::locale::text_input("/path/to/backup", &state.destination)
                 .on_input(Message::BackupDestinationChanged)
                 .padding(8)
@@ -173,42 +188,53 @@ pub fn view<'a>(state: &'a BackupState) -> Element<'a, Message> {
     }
 
     backup_section = backup_section.push(
-        row![
-            Space::with_width(Length::Fill),
-            if state.busy {
-                button(text("Creating backup…").size(13))
-                    .padding([8, 14])
-                    .style(theme::secondary_button)
-            } else {
-                button(text("Create backup").size(13))
-                    .padding([8, 14])
-                    .style(theme::primary_button)
-                    .on_press(Message::SubmitBackup)
-            },
-        ]
-        .align_y(Alignment::Center),
+        hrow(
+            8,
+            vec![
+                components::spacer(),
+                if state.busy {
+                    hrow(
+                        7,
+                        vec![
+                            components::spinner(components::anim_phase(), 11.0, p.status_warning),
+                            text("Creating backup…").size(12).color(p.status_warning).into(),
+                        ],
+                    )
+                    .into()
+                } else {
+                    components::action_button(
+                        icons::BACKUP,
+                        "Create backup",
+                        components::ButtonKind::Primary,
+                        Some(Message::SubmitBackup),
+                    )
+                },
+            ],
+        ),
     );
 
-    let mut recent = row![].spacing(6);
+    let mut recent = vec![];
     if state.archives.is_empty() {
-        recent = recent.push(muted("No archives found in the destination directory."));
+        recent.push(muted("No archives found in the destination directory."));
     } else {
         for archive in &state.archives {
             let label = archive
                 .file_name()
                 .map(|name| name.to_string_lossy().to_string())
                 .unwrap_or_else(|| archive.display().to_string());
-            recent = recent.push(
-                button(text(truncate(&label, 42)).size(13))
-                    .padding([8, 12])
+            recent.push(
+                button(text(truncate(&label, 42)).size(11))
+                    .padding([7, 11])
                     .style(theme::secondary_button)
-                    .on_press(Message::RestorePathChanged(archive.display().to_string())),
+                    .on_press(Message::RestorePathChanged(archive.display().to_string()))
+                    .into(),
             );
         }
     }
+    let recent = hrow(5, recent);
 
     let mut restore_section = column![
-        text("RESTORE").size(9).color(theme::palette().text_muted),
+        text("RESTORE").size(9).color(p.text_muted),
         muted("Select or type the path of a .dockforge.tar.gz archive. The image is imported and a new container is created from the saved configuration."),
         crate::locale::text_input("/path/to/backup.dockforge.tar.gz", &state.restore_path)
             .on_input(Message::RestorePathChanged)
@@ -237,20 +263,29 @@ pub fn view<'a>(state: &'a BackupState) -> Element<'a, Message> {
     }
 
     restore_section = restore_section.push(
-        row![
-            Space::with_width(Length::Fill),
-            if state.restore_busy {
-                button(text("Restoring…").size(13))
-                    .padding([8, 14])
-                    .style(theme::secondary_button)
-            } else {
-                button(text("Restore archive").size(13))
-                    .padding([8, 14])
-                    .style(theme::primary_button)
-                    .on_press(Message::SubmitRestore)
-            },
-        ]
-        .align_y(Alignment::Center),
+        hrow(
+            8,
+            vec![
+                components::spacer(),
+                if state.restore_busy {
+                    hrow(
+                        7,
+                        vec![
+                            components::spinner(components::anim_phase(), 11.0, p.status_warning),
+                            text("Restoring…").size(12).color(p.status_warning).into(),
+                        ],
+                    )
+                    .into()
+                } else {
+                    components::action_button(
+                        icons::RESTORE,
+                        "Restore archive",
+                        components::ButtonKind::Primary,
+                        Some(Message::SubmitRestore),
+                    )
+                },
+            ],
+        ),
     );
 
     let body = column![
@@ -263,18 +298,18 @@ pub fn view<'a>(state: &'a BackupState) -> Element<'a, Message> {
             .width(Length::Fill)
             .style(theme::elevated_card),
     ]
-    .spacing(14);
+    .spacing(12);
 
     let card = container(
         column![
             header,
-            horizontal_rule(1),
+            components::divider(),
             scrollable(body).height(Length::Fill),
         ]
-        .spacing(14)
+        .spacing(12)
         .height(Length::Fill),
     )
-    .padding(22)
+    .padding(20)
     .width(Length::Fill)
     .height(Length::Fill)
     .max_width(700.0)

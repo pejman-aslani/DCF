@@ -13,6 +13,8 @@ pub struct ContainerSample {
     pub id: String,
     pub cpu_percent: f32,
     pub mem_used: u64,
+    /// Raw limit kept for future displays; the UI derives percentages from it.
+    #[allow(dead_code)]
     pub mem_limit: u64,
     pub mem_percent: f32,
     pub net_rx_bps: f64,

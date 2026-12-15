@@ -112,6 +112,7 @@ pub struct DockForgeApp {
     devtools: DevToolsState,
     selected_containers: HashSet<String>,
     container_import_path: String,
+    container_import_open: bool,
     container_notice: Option<String>,
 }
 
@@ -139,7 +140,7 @@ pub enum Message {
         op: ContainerOp,
         result: Result<(), String>,
     },
-    ContainerSelectionToggled(String), SelectVisibleContainers(Vec<String>), BulkContainerAction(ContainerOp), BulkExportContainers, BulkContainersExported(Result<String,String>), ContainerImportPathChanged(String), ImportContainerArchive, ContainerArchiveImported(Result<String,String>), ManageContainerNetworks(String), ChangeContainerPorts(String),
+    ContainerSelectionToggled(String), SelectVisibleContainers(Vec<String>), BulkContainerAction(ContainerOp), BulkExportContainers, BulkContainersExported(Result<String,String>), ContainerImportPathChanged(String), ImportContainerArchive, ContainerArchiveImported(Result<String,String>), ToggleContainerImport, ManageContainerNetworks(String), ChangeContainerPorts(String),
     EngineEvent(EngineEvent),
     StatsSample(ContainerSample),
     ContainerSearchChanged(String),
@@ -285,7 +286,7 @@ pub enum Message {
     DetectProject, BuildProject, ProjectBuildEvent(BuildEvent), ProjectCreated(Result<String,String>),
     RebuildProgram(String), ProgramSpecLoaded(Result<projects::ProgramSpec,String>), ProjectRebuilt(Result<String,String>),
     WatchTick, WatchFingerprintLoaded { id:String, result:Result<u64,String> },
-    HostMonitorTick, HostMonitorLoaded(Result<crate::host_monitor::HostMetrics,String>),
+    HostMonitorTick, HostMonitorLoaded(Result<crate::host_monitor::HostMetrics,String>), AnimationTick,
     CycleLanguage, CycleTheme,
     FontLoaded(Result<(),iced::font::Error>),
     RefreshAudit, AuditLoaded(Result<Vec<AuditEntry>,String>), AuditSnapshotsLoaded(Vec<(String,String,ContainerSnapshot)>),
@@ -341,6 +342,7 @@ impl DockForgeApp {
             devtools:DevToolsState::default(),
             selected_containers:HashSet::new(),
             container_import_path:String::new(),
+            container_import_open:false,
             container_notice:None,
         };
         let connect = match active {
@@ -365,8 +367,33 @@ impl DockForgeApp {
         theme::dark_theme()
     }
 
+    /// True while any view is showing an animated indicator, so the animation
+    /// clock only runs when it is actually needed.
+    fn needs_animation(&self) -> bool {
+        self.containers_loading
+            || self.images.loading
+            || self.images.pulling
+            || self.volumes.loading
+            || self.volumes.busy
+            || self.networks.loading
+            || self.networks.busy
+            || self.projects.building
+            || self.devtools.busy
+            || self.audit.loading
+            || self.audit.diff_loading
+            || self.detail.as_ref().is_some_and(|detail| detail.loading || detail.saving_policy)
+            || self.clone_modal.as_ref().is_some_and(|clone| clone.loading || clone.busy)
+            || self
+                .backup_modal
+                .as_ref()
+                .is_some_and(|backup| backup.busy || backup.restore_busy)
+            || !self.pending_ops.is_empty()
+            || matches!(self.conn_state, ConnectionState::Connecting | ConnectionState::Reconnecting(_))
+    }
+
     pub fn subscription(&self) -> Subscription<Message> {
         let mut subscriptions=vec![iced::time::every(Duration::from_secs(3)).map(|_|Message::HostMonitorTick)];
+        if self.needs_animation() { subscriptions.push(iced::time::every(Duration::from_millis(40)).map(|_|Message::AnimationTick)); }
         if self.watch_target.is_some() { subscriptions.push(iced::time::every(Duration::from_secs(5)).map(|_|Message::WatchTick)); }
         let Some(connection) = &self.connection else {
             return Subscription::batch(subscriptions);
@@ -472,6 +499,7 @@ impl DockForgeApp {
             Message::WatchTick=>{let Some(target)=self.watch_target.clone()else{return Task::none()};if self.projects.building{return Task::none()}let id=target.id;let path=target.path;Task::perform(async move{let result=tokio::task::spawn_blocking(move||projects::fingerprint(&path)).await.map_err(|e|e.to_string()).and_then(|r|r);(id,result)},|(id,result)|Message::WatchFingerprintLoaded{id,result})}
             Message::WatchFingerprintLoaded{id,result}=>{if self.watch_target.as_ref().map(|target|target.id.as_str())!=Some(id.as_str()){return Task::none()}match result{Ok(fingerprint)=>{let changed=self.watch_fingerprint.is_some_and(|previous|previous!=fingerprint);self.watch_fingerprint=Some(fingerprint);if changed&&!self.projects.building{if let Some(target)=self.watch_target.as_ref(){self.projects.path=target.path.to_string_lossy().into_owned();self.projects.rebuild_id=Some(id);self.projects.notice=Some("Source files changed; rebuilding the watched PROGRAM container…".into());return self.update(Message::BuildProject)}}},Err(error)=>self.projects.error=Some(format!("Watch mode: {error}"))}Task::none()}
             Message::HostMonitorTick => Task::perform(async { tokio::task::spawn_blocking(crate::host_monitor::sample).await.map_err(|e|e.to_string()) }, Message::HostMonitorLoaded),
+            Message::AnimationTick=>{crate::ui::components::tick_anim();Task::none()}
             Message::CycleLanguage=>{self.config.language=self.config.language.next();crate::locale::set_language(self.config.language);let _=self.config.save();Task::none()}
             Message::CycleTheme=>{self.config.theme=self.config.theme.next();theme::set_variant(self.config.theme);let _=self.config.save();Task::none()}
             Message::ContainerSortChanged(sort)=>{self.container_sort=sort;Task::none()}
@@ -640,6 +668,7 @@ impl DockForgeApp {
             Message::BulkExportContainers=>{let Some(docker)=self.docker()else{return Task::none()};let ids:Vec<_>=self.selected_containers.iter().cloned().collect();if ids.is_empty(){self.container_notice=Some("Select one or more containers to export.".into());return Task::none()}let destination=backup::default_backup_dir();Task::perform(async move{tokio::fs::create_dir_all(&destination).await.map_err(|e|format!("Could not create export folder: {e}"))?;let mut paths=Vec::new();for id in ids{let report=backup::full_backup(&docker,&id,true,&destination).await?;paths.push(report.path.display().to_string());}Ok(format!("Exported {} container archive(s): {}",paths.len(),paths.join(", ")))},Message::BulkContainersExported)}
             Message::BulkContainersExported(result)=>{match result{Ok(message)=>{self.container_notice=Some(message);self.op_error=None},Err(error)=>self.op_error=Some(error)}Task::none()}
             Message::ContainerImportPathChanged(path)=>{self.container_import_path=path;Task::none()}
+            Message::ToggleContainerImport=>{self.container_import_open=!self.container_import_open;Task::none()}
             Message::ImportContainerArchive=>{let Some(docker)=self.docker()else{return Task::none()};let path=PathBuf::from(self.container_import_path.trim());if !path.is_file(){self.container_notice=Some("Choose an existing .dockforge.tar.gz backup archive.".into());return Task::none()}self.container_notice=Some("Importing archive…".into());Task::perform(async move{backup::restore(&docker,&path).await.map(|report|format!("Imported {} as {} ({})",path.file_name().unwrap_or_default().to_string_lossy(),report.name,report.container_id.chars().take(12).collect::<String>()))},Message::ContainerArchiveImported)}
             Message::ContainerArchiveImported(result)=>{match result{Ok(message)=>{self.container_notice=Some(message);self.container_import_path.clear();Task::batch([self.refresh(),self.refresh_containers()])},Err(error)=>{self.container_notice=Some(error);Task::none()}}}
             Message::ManageContainerNetworks(id)=>{self.networks.connect_container=id;self.active_section=NavSection::Networks;Task::batch([self.refresh_networks(),Task::none()])}
@@ -1901,6 +1930,7 @@ impl DockForgeApp {
                 &self.pending_ops,
                 &self.selected_containers,
                 &self.container_import_path,
+                self.container_import_open,
                 self.container_notice.as_deref(),
                 self.containers_loading,
                 self.containers_error

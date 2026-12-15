@@ -1,12 +1,12 @@
-use crate::locale::text;
 use crate::app::Message;
 use crate::docker::clone::ClonePreview;
+use crate::locale::text;
 use crate::theme;
+use crate::ui::components::{self, hrow};
+use crate::ui::icons;
 use crate::ui::modals::{error_banner, muted, overlay, toggle};
-use iced::widget::{
-    button, column, container, horizontal_rule, row, scrollable, Space,
-};
-use iced::{Alignment, Element, Length};
+use iced::widget::{column, container, scrollable};
+use iced::{Element, Length};
 
 #[derive(Debug, Clone)]
 pub struct ClonePortDraft {
@@ -73,32 +73,51 @@ impl CloneState {
 }
 
 pub fn view<'a>(state: &'a CloneState) -> Element<'a, Message> {
-    let header = row![
-        column![
-            text("Clone container").size(19).color(theme::palette().text_primary),
-            text(format!(
-                "Create a copy of \"{}\" with its configuration, ports and mounts.",
-                state.source_name
-            ))
-            .size(11)
-            .color(theme::palette().text_muted),
-        ]
-        .spacing(3),
-        Space::with_width(Length::Fill),
-        button(text("Close").size(13))
-            .padding([8, 12])
-            .style(theme::secondary_button)
-            .on_press(Message::CloseClone),
-    ]
-    .align_y(Alignment::Center);
+    let p = theme::palette();
 
-    let mut body = column![].spacing(14);
+    let header = hrow(
+        10,
+        vec![
+            components::icon_badge(icons::CLONE, p.accent_cyan),
+            column![
+                text("Clone container").size(17).color(p.text_primary),
+                text(format!(
+                    "Create a copy of \"{}\" with its configuration, ports and mounts.",
+                    state.source_name
+                ))
+                .size(10)
+                .color(p.text_muted),
+            ]
+            .spacing(3)
+            .into(),
+            components::spacer(),
+            components::action_button(icons::CLOSE, "Close", components::ButtonKind::Secondary, Some(Message::CloseClone)),
+        ],
+    );
+
+    let mut body = column![].spacing(12);
 
     if state.loading {
         body = body.push(
-            text("Reading container configuration…")
-                .size(12)
-                .color(theme::palette().accent_cyan),
+            container(
+                column![
+                    hrow(
+                        8,
+                        vec![
+                            components::spinner(components::anim_phase(), 14.0, p.accent_cyan),
+                            text("Reading container configuration…")
+                                .size(11)
+                                .color(p.accent_cyan)
+                                .into(),
+                        ],
+                    ),
+                    components::loading_bar_auto(p.accent_cyan),
+                ]
+                .spacing(8),
+            )
+            .padding(10)
+            .width(Length::Fill)
+            .style(theme::elevated_card),
         );
     }
 
@@ -106,56 +125,91 @@ pub fn view<'a>(state: &'a CloneState) -> Element<'a, Message> {
         body = body.push(error_banner(err.clone()));
     }
 
-    body = body.push(
-        column![
-            text("NEW NAME").size(9).color(theme::palette().text_muted),
-            crate::locale::text_input("container-clone", &state.name)
-                .on_input(Message::CloneNameChanged)
-                .padding(9)
-                .style(theme::dark_input),
-        ]
-        .spacing(5),
-    );
+    body = body.push(components::field(
+        "NEW NAME",
+        crate::locale::text_input("container-clone", &state.name)
+            .on_input(Message::CloneNameChanged)
+            .padding(8)
+            .style(theme::dark_input),
+    ));
 
-    body=body.push(row![toggle("Fast swap: replace source after replacement starts",state.fast_swap,Message::CloneFastSwapToggled(!state.fast_swap)),Space::with_width(Length::Fill)].align_y(Alignment::Center));
-    if state.fast_swap { body=body.push(muted("The source is stopped only when the replacement is ready. If startup fails, DockForge attempts to restart the source.")); }
-    else { body=body.push(row![column![text("CLONES").size(9).color(theme::palette().text_muted),crate::locale::text_input("1",&state.replicas).on_input(Message::CloneReplicasChanged).padding(8).width(Length::Fixed(80.0)).style(theme::dark_input)].spacing(4),column![text("FAMILY / GROUP").size(9).color(theme::palette().text_muted),crate::locale::text_input("optional",&state.group).on_input(Message::CloneGroupChanged).padding(8).width(Length::Fill).style(theme::dark_input)].spacing(4)].spacing(10)); }
-    body=body.push(column![text("ENVIRONMENT OVERRIDES (KEY=VALUE)").size(9).color(theme::palette().text_muted),crate::locale::text_input("KEY=value, OTHER=value",&state.env_overrides).on_input(Message::CloneEnvChanged).padding(8).style(theme::dark_input)].spacing(4));
-    body=body.push(column![text("ADDITIONAL VOLUME MOUNTS (host:container)").size(9).color(theme::palette().text_muted),crate::locale::text_input("/host/path:/container/path",&state.volume_overrides).on_input(Message::CloneVolumesChanged).padding(8).style(theme::dark_input)].spacing(4));
+    body = body.push(
+        hrow(
+            8,
+            vec![
+                toggle(
+                    "Fast swap: replace source after replacement starts",
+                    state.fast_swap,
+                    Message::CloneFastSwapToggled(!state.fast_swap),
+                ),
+                components::spacer(),
+            ],
+        ),
+    );
+    if state.fast_swap {
+        body = body.push(muted("The source is stopped only when the replacement is ready. If startup fails, DockForge attempts to restart the source."));
+    } else {
+        body = body.push(hrow(
+            10,
+            vec![
+                components::field(
+                    "CLONES",
+                    crate::locale::text_input("1", &state.replicas)
+                        .on_input(Message::CloneReplicasChanged)
+                        .padding(7)
+                        .width(Length::Fixed(80.0))
+                        .style(theme::dark_input),
+                ),
+                components::field(
+                    "FAMILY / GROUP",
+                    crate::locale::text_input("optional", &state.group)
+                        .on_input(Message::CloneGroupChanged)
+                        .padding(7)
+                        .style(theme::dark_input),
+                ),
+            ],
+        ));
+    }
+    body = body.push(components::field(
+        "ENVIRONMENT OVERRIDES (KEY=VALUE)",
+        crate::locale::text_input("KEY=value, OTHER=value", &state.env_overrides)
+            .on_input(Message::CloneEnvChanged)
+            .padding(7)
+            .style(theme::dark_input),
+    ));
+    body = body.push(components::field(
+        "ADDITIONAL VOLUME MOUNTS (host:container)",
+        crate::locale::text_input("/host/path:/container/path", &state.volume_overrides)
+            .on_input(Message::CloneVolumesChanged)
+            .padding(7)
+            .style(theme::dark_input),
+    ));
 
     if let Some(preview) = &state.preview {
         body = body.push(
-            row![
-                column![
-                    text("SOURCE IMAGE").size(9).color(theme::palette().text_muted),
-                    text(&preview.image).size(12).color(theme::palette().text_primary),
-                ]
-                .spacing(2)
-                .width(Length::Fill),
-                column![
-                    text("SOURCE STATE").size(9).color(theme::palette().text_muted),
-                    text(if preview.running { "running" } else { "stopped" })
-                        .size(12)
-                        .color(if preview.running {
-                            theme::palette().status_running
-                        } else {
-                            theme::palette().text_muted
-                        }),
-                ]
-                .spacing(2),
-            ]
-            .spacing(20),
+            hrow(
+                18,
+                vec![
+                    components::kv("SOURCE IMAGE", preview.image.clone()),
+                    components::kv(
+                        "SOURCE STATE",
+                        if preview.running { "running" } else { "stopped" },
+                    ),
+                ],
+            ),
         );
     }
 
     body = body.push(
         column![
-            text("MODE").size(9).color(theme::palette().text_muted),
-            row![
-                toggle("Clean clone", !state.snapshot, Message::CloneSnapshotToggled(false)),
-                toggle("Snapshot clone", state.snapshot, Message::CloneSnapshotToggled(true)),
-            ]
-            .spacing(8),
+            text("MODE").size(9).color(p.text_muted),
+            hrow(
+                8,
+                vec![
+                    toggle("Clean clone", !state.snapshot, Message::CloneSnapshotToggled(false)),
+                    toggle("Snapshot clone", state.snapshot, Message::CloneSnapshotToggled(true)),
+                ],
+            ),
             muted(if state.snapshot {
                 "Commits the current filesystem to a new dockforge/snapshot image, then creates the clone from it. The source is paused briefly during the commit."
             } else {
@@ -166,100 +220,88 @@ pub fn view<'a>(state: &'a CloneState) -> Element<'a, Message> {
     );
 
     if state.fast_swap {
-        body=body.push(muted("Fast swap always starts the replacement before removing the old container."));
+        body = body.push(muted("Fast swap always starts the replacement before removing the old container."));
     } else {
-        body = body.push(
-            row![
+        body = body.push(hrow(
+            8,
+            vec![
                 toggle(
                     if state.start_after { "Start immediately: on" } else { "Start immediately: off" },
                     state.start_after,
                     Message::CloneStartToggled(!state.start_after),
                 ),
-                Space::with_width(Length::Fill),
-            ].align_y(Alignment::Center),
-        );
+                components::spacer(),
+            ],
+        ));
     }
 
     if !state.ports.is_empty() {
-        let mut port_rows = column![].spacing(6);
+        let mut port_rows = column![].spacing(5);
         for (index, port) in state.ports.iter().enumerate() {
             let current = port
                 .current_host_port
                 .as_deref()
-                .map(|value| format!("currently {value}"))
-                .unwrap_or_else(|| "unpublished".to_string());
+                .map(|value| format!("{} {value}", crate::locale::translate("currently")))
+                .unwrap_or_else(|| crate::locale::translate("unpublished"));
 
-            port_rows = port_rows.push(
-                row![
-                    text(format!("container {}", port.container_port))
-                        .size(11)
-                        .color(theme::palette().text_primary)
-                        .width(Length::Fixed(170.0)),
-                    text("host port")
+            port_rows = port_rows.push(hrow(
+                8,
+                vec![
+                    text(format!("{} {}", crate::locale::translate("container"), port.container_port))
                         .size(10)
-                        .color(theme::palette().text_muted),
+                        .color(p.text_primary)
+                        .width(Length::Fixed(150.0))
+                        .into(),
+                    text("host port").size(9).color(p.text_muted).into(),
                     crate::locale::text_input("auto", &port.host_port)
                         .on_input(move |value| Message::ClonePortChanged { index, value })
-                        .padding(7)
+                        .padding(6)
                         .width(Length::Fixed(100.0))
-                        .style(theme::dark_input),
-                    text(current).size(10).color(theme::palette().text_muted),
-                ]
-                .spacing(10)
-                .align_y(Alignment::Center),
-            );
+                        .style(theme::dark_input)
+                        .into(),
+                    text(current).size(9).color(p.text_muted).into(),
+                ],
+            ));
         }
 
-        body = body.push(
-            container(
-                column![
-                    text("HOST PORT MAPPING").size(9).color(theme::palette().text_muted),
-                    muted("Free host ports are suggested automatically. Leave a field empty to keep it unpublished."),
-                    scrollable(port_rows).height(Length::Fixed(150.0)),
-                ]
-                .spacing(8),
-            )
-            .padding(12)
-            .width(Length::Fill)
-            .style(theme::elevated_card),
-        );
+        body = body.push(components::section(
+            "HOST PORT MAPPING",
+            icons::PORTS,
+            vec![
+                muted("Free host ports are suggested automatically. Leave a field empty to keep it unpublished."),
+                scrollable(port_rows).height(Length::Fixed(150.0)).into(),
+            ],
+        ));
     }
 
-    let footer = row![
-        Space::with_width(Length::Fill),
-        button(text("Cancel").size(13))
-            .padding([8, 16])
-            .style(theme::secondary_button)
-            .on_press(Message::CloseClone),
-        if state.busy {
-            button(text("Creating clone…").size(13))
-                .padding([8, 18])
-                .style(theme::secondary_button)
-        } else {
-            button(text("Create clone").size(13))
-                .padding([8, 18])
-                .style(theme::primary_button)
-                .on_press(Message::SubmitClone)
-        },
-    ]
-    .spacing(10)
-    .align_y(Alignment::Center);
+    let footer = hrow(
+        8,
+        vec![
+            components::spacer(),
+            components::action_button(icons::CLOSE, "Cancel", components::ButtonKind::Secondary, Some(Message::CloseClone)),
+            if state.busy {
+                components::action_button(icons::CLONE, "Creating clone…", components::ButtonKind::Secondary, None)
+            } else {
+                components::action_button(icons::CLONE, "Create clone", components::ButtonKind::Primary, Some(Message::SubmitClone))
+            },
+        ],
+    );
 
     let card = container(
         column![
             header,
-            horizontal_rule(1),
+            components::divider(),
             scrollable(body).height(Length::Fill),
             footer
         ]
-        .spacing(14)
+        .spacing(12)
         .height(Length::Fill),
     )
-    .padding(22)
+    .padding(18)
     .width(Length::Fill)
     .height(Length::Fill)
     .max_width(640.0)
-    .max_height(720.0)
+    .max_height(700.0)
     .style(theme::surface_card);
 
     overlay(card.into())

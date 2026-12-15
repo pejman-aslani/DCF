@@ -1,27 +1,14 @@
-use crate::locale::text;
 use crate::app::Message;
 use crate::config::HostProfile;
 use crate::docker::client::EngineSummary;
 use crate::docker::containers::{ContainerInfo, ContainerState, Health};
+use crate::locale::text;
 use crate::theme;
+use crate::ui::components::{self, hrow};
+use crate::ui::icons;
 use crate::ui::{ConnectionState, NavSection};
-use iced::widget::{button, column, container, row,  Space};
-use iced::{Alignment, Color, Element, Length};
-
-fn stat_card<'a>(title: &'a str, value: String, subtitle: String, accent: Color) -> Element<'a, Message> {
-    container(
-        column![
-            text(title).size(12).color(theme::palette().text_muted),
-            text(value).size(28).color(accent),
-            text(subtitle).size(12).color(theme::palette().text_muted),
-        ]
-        .spacing(6),
-    )
-    .padding(18)
-    .width(Length::Fill)
-    .style(theme::surface_card)
-    .into()
-}
+use iced::widget::{button, column, container};
+use iced::{Alignment, Element, Length};
 
 pub fn view<'a>(
     active_host: Option<&'a HostProfile>,
@@ -30,212 +17,261 @@ pub fn view<'a>(
     containers: &'a [ContainerInfo],
     host_metrics: Option<&'a crate::host_monitor::HostMetrics>,
 ) -> Element<'a, Message> {
+    let p = theme::palette();
     let host_name = active_host.map(|h| h.name.as_str()).unwrap_or("No Host");
-    let host_uri = active_host
-        .map(|h| h.endpoint.display_uri())
-        .unwrap_or_default();
+    let host_uri = active_host.map(|h| h.endpoint.display_uri()).unwrap_or_default();
 
-    let header = row![
-        column![
-            text("Dashboard").size(26).color(theme::palette().text_primary),
-            text(format!("{host_name}  •  {host_uri}"))
-                .size(13)
-                .color(theme::palette().text_muted),
-        ]
-        .spacing(4),
-        Space::with_width(Length::Fill),
-        button(text("Refresh").size(13))
-            .padding([8, 16])
-            .style(theme::secondary_button)
-            .on_press(Message::ReconnectActiveHost),
-        button(text("Open Containers").size(13))
-            .padding([8, 16])
-            .style(theme::primary_button)
-            .on_press(Message::Navigate(NavSection::Containers)),
-    ]
-    .spacing(10)
-    .align_y(Alignment::Center);
+    let busy = matches!(
+        conn_state,
+        ConnectionState::Connecting | ConnectionState::Reconnecting(_)
+    );
 
-    let body: Element<'a, Message> = match (conn_state, summary) {
-        (ConnectionState::Disconnected(err), _) => container(
-            column![
-                text("Connection Failed").size(18).color(theme::palette().status_error),
-                text(err).size(13).color(theme::palette().text_muted),
-                row![
-                    button(text("Retry Connection").size(13))
-                        .padding([8, 16])
-                        .style(theme::primary_button)
-                        .on_press(Message::ReconnectActiveHost),
-                    button(text("Add / Switch Host").size(13))
-                        .padding([8, 16])
-                        .style(theme::secondary_button)
-                        .on_press(Message::OpenConnectModal),
-                ]
-                .spacing(10),
-            ]
-            .spacing(12),
-        )
-        .padding(24)
-        .width(Length::Fill)
-        .style(theme::surface_card)
-        .into(),
-        (ConnectionState::Connecting, None) => container(
+    let refresh_label: Element<'a, Message> = if busy {
+        components::spinner(components::anim_phase(), 12.0, p.text_primary)
+    } else {
+        text(components::icon_label(icons::REFRESH, "Refresh"))
+            .size(12)
+            .into()
+    };
+    let refresh = button(refresh_label)
+        .padding([8, 14])
+        .style(theme::secondary_button)
+        .on_press(Message::ReconnectActiveHost);
+    let open = components::action_button(
+        icons::CONTAINERS,
+        "Open Containers",
+        components::ButtonKind::Primary,
+        Some(Message::Navigate(NavSection::Containers)),
+    );
+
+    let header = components::page_header(
+        icons::DASHBOARD,
+        "Dashboard",
+        format!("{host_name}  •  {host_uri}"),
+        vec![refresh.into(), open],
+    );
+
+    let content: Element<'a, Message> = match (conn_state, summary) {
+        (ConnectionState::Disconnected(err), _) => components::panel(vec![
+            hrow(
+                10,
+                vec![
+                    components::icon_badge(icons::WARNING, p.status_error),
+                    text("Connection Failed").size(17).color(p.status_error).into(),
+                ],
+            )
+            .into(),
+            text(err).size(12).color(p.text_muted).into(),
+            hrow(
+                8,
+                vec![
+                    components::action_button(
+                        icons::REFRESH,
+                        "Retry Connection",
+                        components::ButtonKind::Primary,
+                        Some(Message::ReconnectActiveHost),
+                    ),
+                    components::action_button(
+                        icons::ADD,
+                        "Add / Switch Host",
+                        components::ButtonKind::Secondary,
+                        Some(Message::OpenConnectModal),
+                    ),
+                ],
+            )
+            .into(),
+        ]),
+        (ConnectionState::Connecting, None) => components::panel(vec![
             text("Connecting to Docker Engine...")
-                .size(16)
-                .color(theme::palette().accent_cyan),
-        )
-        .padding(24)
-        .width(Length::Fill)
-        .style(theme::surface_card)
-        .into(),
+                .size(15)
+                .color(p.accent_cyan)
+                .into(),
+            components::loading_bar_auto(p.accent_cyan),
+        ]),
         (_, Some(info)) => {
             let ram_gb = info.mem_total_bytes as f64 / (1024.0 * 1024.0 * 1024.0);
-            let cards_row = row![
-                stat_card(
-                    "RUNNING CONTAINERS",
-                    info.containers_running.to_string(),
-                    format!("of {} total", info.containers_total),
-                    theme::palette().status_running,
-                ),
-                stat_card(
-                    "STOPPED / PAUSED",
-                    format!("{} / {}", info.containers_stopped, info.containers_paused),
-                    "Inactive workloads".to_string(),
-                    theme::palette().status_warning,
-                ),
-                stat_card(
-                    "IMAGES",
-                    info.images_count.to_string(),
-                    "Local image cache".to_string(),
-                    theme::palette().accent_cyan,
-                ),
-                stat_card(
-                    "HOST RESOURCES",
-                    format!("{} CPUs", info.cpus),
-                    format!("{:.1} GiB RAM", ram_gb),
-                    theme::palette().accent_indigo,
-                ),
-            ]
-            .spacing(14);
+            let cards = hrow(
+                12,
+                vec![
+                    components::stat_tile(
+                        icons::CONTAINERS,
+                        "RUNNING CONTAINERS",
+                        info.containers_running.to_string(),
+                        format!("of {} total", info.containers_total),
+                        p.status_running,
+                    ),
+                    components::stat_tile(
+                        icons::PAUSE,
+                        "STOPPED / PAUSED",
+                        format!("{} / {}", info.containers_stopped, info.containers_paused),
+                        "Inactive workloads",
+                        p.status_warning,
+                    ),
+                    components::stat_tile(
+                        icons::IMAGES,
+                        "Images",
+                        info.images_count.to_string(),
+                        "Local image cache",
+                        p.accent_cyan,
+                    ),
+                    components::stat_tile(
+                        icons::CPU,
+                        "HOST RESOURCES",
+                        format!("{} CPUs", info.cpus),
+                        format!("{ram_gb:.1} GiB RAM"),
+                        p.accent_indigo,
+                    ),
+                ],
+            );
 
             let unhealthy = containers
                 .iter()
-                .filter(|container| container.health == Health::Unhealthy)
+                .filter(|c| c.health == Health::Unhealthy)
                 .count();
             let restarting = containers
                 .iter()
-                .filter(|container| container.state == ContainerState::Restarting)
+                .filter(|c| c.state == ContainerState::Restarting)
                 .count();
 
-            let warning = if unhealthy + restarting > 0 {
-                Some(
+            let mut content = column![cards].spacing(16);
+
+            if unhealthy + restarting > 0 {
+                let inspect = components::action_button(
+                    icons::DETAILS,
+                    "Inspect containers",
+                    components::ButtonKind::Danger,
+                    Some(Message::Navigate(NavSection::Containers)),
+                );
+                content = content.push(
                     container(
-                        row![
-                            column![
-                                text("CONTAINERS NEED ATTENTION")
-                                    .size(11)
-                                    .color(theme::palette().status_error),
-                                text(format!(
-                                    "{unhealthy} unhealthy  •  {restarting} crash-looping",
-                                ))
-                                .size(13)
-                                .color(theme::palette().text_primary),
-                            ]
-                            .spacing(3),
-                            Space::with_width(Length::Fill),
-                            button(text("Inspect containers").size(13))
-                                .padding([8, 14])
-                                .style(theme::danger_button)
-                                .on_press(Message::Navigate(NavSection::Containers)),
-                        ]
-                        .align_y(Alignment::Center),
+                        hrow(
+                            12,
+                            vec![
+                                components::icon_badge(icons::WARNING, p.status_error),
+                                column![
+                                    text("CONTAINERS NEED ATTENTION")
+                                        .size(10)
+                                        .color(p.status_error),
+                                    text(format!(
+                                        "{unhealthy} unhealthy  •  {restarting} crash-looping"
+                                    ))
+                                    .size(12)
+                                    .color(p.text_primary),
+                                ]
+                                .spacing(3)
+                                .into(),
+                                components::spacer(),
+                                inspect,
+                            ],
+                        )
+                        .width(Length::Fill),
                     )
-                    .padding(16)
+                    .padding(12)
                     .width(Length::Fill)
-                    .style(|_| container::Style {
-                        background: Some(
-                            Color::from_rgba(
-                                theme::palette().status_error.r,
-                                theme::palette().status_error.g,
-                                theme::palette().status_error.b,
-                                0.1,
-                            )
-                            .into(),
-                        ),
+                    .style(move |_| container::Style {
+                        background: Some(theme::with_alpha(p.status_error, 0.10).into()),
                         border: iced::Border {
-                            color: Color::from_rgba(
-                                theme::palette().status_error.r,
-                                theme::palette().status_error.g,
-                                theme::palette().status_error.b,
-                                0.5,
-                            ),
+                            color: theme::with_alpha(p.status_error, 0.45),
                             width: 1.0,
-                            radius: 10.0.into(),
+                            radius: 12.0.into(),
                         },
                         ..Default::default()
                     }),
+                );
+            }
+
+            content = content.push(components::section(
+                "DOCKER ENGINE DETAILS",
+                icons::INFO,
+                vec![hrow(
+                    18,
+                    vec![
+                        components::kv("Engine Name", info.name.clone()),
+                        components::kv("Version", info.server_version.clone()),
+                        components::kv("Operating System", info.os.clone()),
+                        components::kv("Architecture", info.architecture.clone()),
+                    ],
+                )
+                .into()],
+            ));
+
+            let host_card: Element<'a, Message> = if let Some(metrics) = host_metrics {
+                let cpu_ratio = (metrics.cpu_percent / 100.0).clamp(0.0, 1.0);
+                let mem_ratio = if metrics.memory_total > 0 {
+                    metrics.memory_used as f32 / metrics.memory_total as f32
+                } else {
+                    0.0
+                };
+                let disk_ratio = if metrics.disk_total > 0 {
+                    metrics.disk_used as f32 / metrics.disk_total as f32
+                } else {
+                    0.0
+                };
+                components::section(
+                    "HOST HARDWARE & DISK",
+                    icons::DISK,
+                    vec![hrow(
+                        12,
+                        vec![
+                            components::meter(
+                                "CPU",
+                                format!("{:.0}%", metrics.cpu_percent),
+                                cpu_ratio,
+                                p.accent_cyan,
+                            ),
+                            components::meter(
+                                "MEMORY",
+                                format!(
+                                    "{} / {}",
+                                    crate::ui::charts::format_bytes(metrics.memory_used),
+                                    crate::ui::charts::format_bytes(metrics.memory_total)
+                                ),
+                                mem_ratio,
+                                p.accent_indigo,
+                            ),
+                            components::meter(
+                                "ROOT DISK",
+                                format!(
+                                    "{} / {}",
+                                    crate::ui::charts::format_bytes(metrics.disk_used),
+                                    crate::ui::charts::format_bytes(metrics.disk_total)
+                                ),
+                                disk_ratio,
+                                p.status_warning,
+                            ),
+                        ],
+                    )
+                    .into()],
                 )
             } else {
-                None
+                components::section(
+                    "HOST HARDWARE & DISK",
+                    icons::DISK,
+                    vec![
+                        text("Reading host CPU, memory, and disk…")
+                            .size(11)
+                            .color(p.text_muted)
+                            .into(),
+                        components::loading_bar_auto(p.accent_indigo),
+                    ],
+                )
             };
+            content = content.push(host_card);
 
-            let engine_card = container(
-                column![
-                    text("DOCKER ENGINE DETAILS")
-                        .size(12)
-                        .color(theme::palette().text_muted),
-                    row![
-                        column![
-                            text("Engine Name").size(11).color(theme::palette().text_muted),
-                            text(&info.name).size(14).color(theme::palette().text_primary),
-                        ]
-                        .width(Length::Fill),
-                        column![
-                            text("Version").size(11).color(theme::palette().text_muted),
-                            text(&info.server_version)
-                                .size(14)
-                                .color(theme::palette().accent_cyan),
-                        ]
-                        .width(Length::Fill),
-                        column![
-                            text("Operating System").size(11).color(theme::palette().text_muted),
-                            text(&info.os).size(14).color(theme::palette().text_primary),
-                        ]
-                        .width(Length::Fill),
-                        column![
-                            text("Architecture").size(11).color(theme::palette().text_muted),
-                            text(&info.architecture).size(14).color(theme::palette().text_primary),
-                        ]
-                        .width(Length::Fill),
-                    ]
-                    .spacing(16),
-                ]
-                .spacing(12),
-            )
-            .padding(20)
-            .width(Length::Fill)
-            .style(theme::surface_card);
-
-            let mut body = column![cards_row].spacing(16);
-            if let Some(warning) = warning {
-                body = body.push(warning);
-            }
-            let host_card = if let Some(metrics)=host_metrics {
-                container(column![text("HOST HARDWARE & DISK").size(12).color(theme::palette().text_muted),row![stat_card("CPU",format!("{:.0}%",metrics.cpu_percent),"Host processor usage".into(),theme::palette().accent_cyan),stat_card("MEMORY",format!("{} / {}",crate::ui::charts::format_bytes(metrics.memory_used),crate::ui::charts::format_bytes(metrics.memory_total)),"Host RAM in use".into(),theme::palette().accent_indigo),stat_card("ROOT DISK",format!("{} / {}",crate::ui::charts::format_bytes(metrics.disk_used),crate::ui::charts::format_bytes(metrics.disk_total)),"Filesystem / usage".into(),theme::palette().status_warning)].spacing(12)].spacing(10)).padding(16).width(Length::Fill).style(theme::surface_card)
-            } else { container(text("Reading host CPU, memory, and disk…").size(12).color(theme::palette().text_muted)).padding(16).width(Length::Fill).style(theme::surface_card) };
-            body.push(engine_card).push(host_card).into()
+            content.into()
         }
-        _ => container(text("Waiting for Docker Engine data...").size(14))
-            .padding(24)
-            .width(Length::Fill)
-            .style(theme::surface_card)
-            .into(),
+        _ => components::panel(vec![
+            text("Waiting for Docker Engine data...")
+                .size(13)
+                .color(p.text_muted)
+                .into(),
+            components::loading_bar_auto(p.accent_cyan),
+        ]),
     };
 
-    column![header, body]
-        .spacing(20)
-        .padding(24)
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .into()
+    let mut page = column![header].spacing(16).padding(24).width(Length::Fill).height(Length::Fill);
+    if busy {
+        page = page.push(components::loading_bar_auto(p.accent_cyan));
+    }
+    page.push(content).align_x(Alignment::Start).into()
 }

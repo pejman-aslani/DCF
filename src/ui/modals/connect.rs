@@ -2,7 +2,10 @@ use crate::locale::text;
 use crate::app::Message;
 use crate::config::{DockerEndpoint, HostProfile};
 use crate::theme;
-use iced::widget::{button, column, container, row,  Space};
+use crate::ui::components::{self, hrow, hrow_aligned};
+use crate::ui::icons;
+use crate::ui::modals::overlay;
+use iced::widget::{button, column, container};
 use iced::{Alignment, Element, Length};
 use std::path::PathBuf;
 
@@ -114,13 +117,17 @@ impl ConnectModalState {
 }
 
 pub fn view<'a>(state: &'a ConnectModalState) -> Element<'a, Message> {
-    let tabs = row![
-        tab_btn("SSH", EndpointKind::Ssh, state.kind),
-        tab_btn("TCP", EndpointKind::Tcp, state.kind),
-        tab_btn("TLS (mTLS)", EndpointKind::Tls, state.kind),
-        tab_btn("Local Socket", EndpointKind::Local, state.kind),
-    ]
-    .spacing(8);
+    let p = theme::palette();
+
+    let tabs = hrow(
+        6,
+        vec![
+            tab_btn("SSH", EndpointKind::Ssh, state.kind),
+            tab_btn("TCP", EndpointKind::Tcp, state.kind),
+            tab_btn("TLS (mTLS)", EndpointKind::Tls, state.kind),
+            tab_btn("Local Socket", EndpointKind::Local, state.kind),
+        ],
+    );
 
     let name_input = column![
         text("Display Name").size(12).color(theme::palette().text_muted),
@@ -181,36 +188,42 @@ pub fn view<'a>(state: &'a ConnectModalState) -> Element<'a, Message> {
         .spacing(6)
         .into(),
         EndpointKind::Ssh => column![
-            row![
-                column![
-                    text("SSH User").size(12).color(theme::palette().text_muted),
-                    crate::locale::text_input("root", &state.ssh_user)
-                        .on_input(Message::ConnectSshUserChanged)
-                        .padding(10)
-                        .style(theme::dark_input),
-                ]
-                .spacing(4)
-                .width(Length::FillPortion(2)),
-                column![
-                    text("Host / IP").size(12).color(theme::palette().text_muted),
-                    crate::locale::text_input("10.0.0.12", &state.ssh_host)
-                        .on_input(Message::ConnectSshHostChanged)
-                        .padding(10)
-                        .style(theme::dark_input),
-                ]
-                .spacing(4)
-                .width(Length::FillPortion(4)),
-                column![
-                    text("Port").size(12).color(theme::palette().text_muted),
-                    crate::locale::text_input("22", &state.ssh_port)
-                        .on_input(Message::ConnectSshPortChanged)
-                        .padding(10)
-                        .style(theme::dark_input),
-                ]
-                .spacing(4)
-                .width(Length::FillPortion(1)),
-            ]
-            .spacing(8),
+            hrow_aligned(
+                8,
+                Alignment::Start,
+                vec![
+                    column![
+                        text("SSH User").size(12).color(theme::palette().text_muted),
+                        crate::locale::text_input("root", &state.ssh_user)
+                            .on_input(Message::ConnectSshUserChanged)
+                            .padding(10)
+                            .style(theme::dark_input),
+                    ]
+                    .spacing(4)
+                    .width(Length::FillPortion(2))
+                    .into(),
+                    column![
+                        text("Host / IP").size(12).color(theme::palette().text_muted),
+                        crate::locale::text_input("10.0.0.12", &state.ssh_host)
+                            .on_input(Message::ConnectSshHostChanged)
+                            .padding(10)
+                            .style(theme::dark_input),
+                    ]
+                    .spacing(4)
+                    .width(Length::FillPortion(4))
+                    .into(),
+                    column![
+                        text("Port").size(12).color(theme::palette().text_muted),
+                        crate::locale::text_input("22", &state.ssh_port)
+                            .on_input(Message::ConnectSshPortChanged)
+                            .padding(10)
+                            .style(theme::dark_input),
+                    ]
+                    .spacing(4)
+                    .width(Length::FillPortion(1))
+                    .into(),
+                ],
+            ),
             text("Identity File (optional, e.g. ~/.ssh/id_ed25519)")
                 .size(12)
                 .color(theme::palette().text_muted),
@@ -230,61 +243,69 @@ pub fn view<'a>(state: &'a ConnectModalState) -> Element<'a, Message> {
         .into(),
     };
 
-    let err_view: Element<'a, Message> = if let Some(err) = &state.error {
-        text(err).size(12).color(theme::palette().status_error).into()
-    } else {
-        Space::with_height(0).into()
-    };
+    let err_view: Option<Element<'a, Message>> = state
+        .error
+        .as_ref()
+        .map(|err| components::banner(err.clone(), p.status_error));
 
-    let card = container(
-        column![
-            row![
-                text("Add Docker Host").size(20).color(theme::palette().text_primary),
-                Space::with_width(Length::Fill),
-                button(text("Close").size(13))
-                    .padding([8, 12])
-                    .style(theme::secondary_button)
-                    .on_press(Message::CloseConnectModal),
+    let header = hrow(
+        10,
+        vec![
+            components::icon_badge(icons::CONNECT, p.accent_cyan),
+            column![
+                text("Add Docker Host").size(18).color(p.text_primary),
+                text("Connect to a local socket, TCP/TLS endpoint, or a host over SSH.")
+                    .size(10)
+                    .color(p.text_muted),
             ]
-            .align_y(Alignment::Center),
-            tabs,
-            name_input,
-            fields,
-            err_view,
-            row![
-                Space::with_width(Length::Fill),
-                button(text("Cancel").size(13))
-                    .padding([9, 16])
-                    .style(theme::secondary_button)
-                    .on_press(Message::CloseConnectModal),
-                button(text("Save & Connect").size(13))
-                    .padding([9, 18])
-                    .style(theme::primary_button)
-                    .on_press(Message::SubmitConnectModal),
-            ]
-            .spacing(10),
-        ]
-        .spacing(14),
-    )
-    .padding(24)
-    .width(Length::Fixed(520.0))
-    .style(theme::surface_card);
+            .spacing(2)
+            .into(),
+            components::spacer(),
+            components::action_button(
+                icons::CLOSE,
+                "Close",
+                components::ButtonKind::Ghost,
+                Some(Message::CloseConnectModal),
+            ),
+        ],
+    );
 
-    container(card)
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .center_x(Length::Fill)
-        .center_y(Length::Fill)
-        .style(|_| container::Style {
-            background: Some(iced::Color::from_rgba(0.0, 0.0, 0.0, 0.65).into()),
-            ..Default::default()
-        })
-        .into()
+    let footer = hrow(
+        8,
+        vec![
+            components::spacer(),
+            components::action_button(
+                icons::CLOSE,
+                "Cancel",
+                components::ButtonKind::Secondary,
+                Some(Message::CloseConnectModal),
+            ),
+            components::action_button(
+                icons::CHECK,
+                "Save & Connect",
+                components::ButtonKind::Primary,
+                Some(Message::SubmitConnectModal),
+            ),
+        ],
+    );
+
+    let mut content = column![header, components::divider(), tabs, name_input, fields];
+    if let Some(err_view) = err_view {
+        content = content.push(err_view);
+    }
+    content = content.push(components::divider()).push(footer);
+
+    let card = container(content.spacing(12))
+        .padding(20)
+        .width(Length::Fixed(540.0))
+        .style(theme::surface_card);
+
+    overlay(card.into())
 }
 
 fn tab_btn<'a>(label: &'a str, kind: EndpointKind, current: EndpointKind) -> Element<'a, Message> {
-    button(text(label).size(13))
-        .padding([8, 12])
+    button(text(label).size(12))
+        .padding([7, 12])
         .style(theme::nav_button(kind == current))
         .on_press(Message::ConnectKindChanged(kind))
         .into()

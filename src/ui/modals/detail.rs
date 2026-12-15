@@ -4,9 +4,11 @@ use crate::docker::containers::{
     ContainerDetail, ContainerState, Health, HealthcheckInfo, RestartPolicyKind,
 };
 use crate::theme;
+use crate::ui::components::{self, hrow, hrow_aligned};
+use crate::ui::icons;
 use crate::ui::modals::{error_banner, info, muted, overlay, success_banner};
 use iced::widget::{
-    button, column, container, horizontal_rule, row, scrollable, Space,
+    button, column, container, horizontal_rule, scrollable, Space,
 };
 use iced::{Alignment, Color, Element, Length};
 
@@ -131,67 +133,72 @@ impl DetailState {
 }
 
 pub fn view<'a>(state: &'a DetailState) -> Element<'a, Message> {
+    let p = theme::palette();
     let id = state.container_id.clone();
 
-    let mut header_actions = row![].spacing(6);
-    header_actions = header_actions
-        .push(
-            button(text("Live logs").size(13))
-                .padding([8, 12])
-                .style(theme::secondary_button)
-                .on_press(Message::OpenLogs(id.clone())),
-        )
-        .push(
-            button(text("Clone").size(13))
-                .padding([8, 12])
-                .style(theme::secondary_button)
-                .on_press(Message::OpenClone(id.clone())),
-        )
-        .push(
-            button(text("Backup").size(13))
-                .padding([8, 12])
-                .style(theme::secondary_button)
-                .on_press(Message::OpenBackup(id.clone())),
-        )
-        .push(
-            button(text("Close").size(13))
-                .padding([8, 12])
-                .style(theme::secondary_button)
-                .on_press(Message::CloseDetail),
-        );
+    let header_actions = hrow(
+        6,
+        vec![
+            components::action_button(
+                icons::LOGS,
+                "Live logs",
+                components::ButtonKind::Secondary,
+                Some(Message::OpenLogs(id.clone())),
+            ),
+            components::action_button(
+                icons::CLONE,
+                "Clone",
+                components::ButtonKind::Secondary,
+                Some(Message::OpenClone(id.clone())),
+            ),
+            components::action_button(
+                icons::BACKUP,
+                "Backup",
+                components::ButtonKind::Secondary,
+                Some(Message::OpenBackup(id.clone())),
+            ),
+            components::action_button(
+                icons::CLOSE,
+                "Close",
+                components::ButtonKind::Ghost,
+                Some(Message::CloseDetail),
+            ),
+        ],
+    );
 
-    let title = column![
-        row![
-            text(&state.container_name)
-                .size(20)
-                .color(theme::palette().text_primary),
-            if let Some(detail) = &state.detail {
-                badge(
-                    detail.state.label().to_string(),
-                    state_color(detail.state),
-                )
-            } else {
-                Space::with_width(0).into()
-            },
+    let mut title_items: Vec<Element<'a, Message>> = vec![
+        components::icon_badge(icons::DETAILS, p.accent_cyan),
+        column![
+            text(&state.container_name).size(18).color(p.text_primary),
+            iced::widget::text(format!("container #{}", short_id(&state.container_id)))
+                .size(10)
+                .color(p.text_muted),
         ]
-        .spacing(10)
-        .align_y(Alignment::Center),
-        text(format!("container #{}", short_id(&state.container_id)))
-            .size(11)
-            .color(theme::palette().text_muted),
-    ]
-    .spacing(3);
+        .spacing(2)
+        .into(),
+    ];
+    if let Some(detail) = &state.detail {
+        title_items.push(components::pill(detail.state.label(), state_color(detail.state)));
+    }
+    let title = hrow(10, title_items);
 
-    let header = row![title, Space::with_width(Length::Fill), header_actions]
-        .align_y(Alignment::Center);
+    let header = hrow(
+        12,
+        vec![title.into(), components::spacer(), header_actions.into()],
+    );
 
-    let mut body = column![].spacing(16);
+    let mut body = column![].spacing(12);
 
     if state.loading {
+        body = body.push(components::loading_bar_auto(p.accent_cyan));
         body = body.push(
-            text("Inspecting container…")
-                .size(13)
-                .color(theme::palette().accent_cyan),
+            hrow(
+                8,
+                vec![
+                    components::spinner(components::anim_phase(), 13.0, p.accent_cyan),
+                    text("Inspecting container…").size(12).color(p.accent_cyan).into(),
+                ],
+            ),
         );
     }
 
@@ -203,15 +210,24 @@ pub fn view<'a>(state: &'a DetailState) -> Element<'a, Message> {
         body = body.push(error_banner(err.clone()));
     }
 
-    let mut tabs = row![].spacing(6);
+    let mut tabs = vec![];
     for tab in DetailTab::ALL {
-        tabs = tabs.push(
-            button(text(tab.label()).size(13))
-                .padding([8, 12])
-                .style(theme::nav_button(tab == state.tab))
-                .on_press(Message::DetailTabChanged(tab)),
+        tabs.push(
+            button(text(components::icon_label(
+                match tab {
+                    DetailTab::Overview => icons::TABLE,
+                    DetailTab::Terminal => icons::TERMINAL,
+                },
+                tab.label(),
+            ))
+            .size(12))
+            .padding([7, 12])
+            .style(theme::nav_button(tab == state.tab))
+            .on_press(Message::DetailTabChanged(tab))
+            .into(),
         );
     }
+    let tabs = hrow(5, tabs);
 
     match state.tab {
         DetailTab::Overview => {
@@ -259,6 +275,7 @@ pub fn view<'a>(state: &'a DetailState) -> Element<'a, Message> {
 }
 
 fn terminal_section(state: &DetailState) -> Element<'_, Message> {
+    let p = theme::palette();
     let exec = &state.exec;
 
     let mut transcript = column![].spacing(2);
@@ -301,36 +318,47 @@ fn terminal_section(state: &DetailState) -> Element<'_, Message> {
     })
     .into();
 
-    let mut controls = row![].spacing(8).align_y(Alignment::Center);
-    controls = controls.push(
-        crate::locale::text_input("Command (e.g. ls -la)…", &exec.input)
+    let mut controls = hrow(
+        8,
+        vec![crate::locale::text_input("Command (e.g. ls -la)…", &exec.input)
             .on_input(Message::ExecInputChanged)
             .on_submit(Message::SubmitExec)
             .padding(8)
-            .style(theme::dark_input),
+            .style(theme::dark_input)
+            .into()],
     );
-    controls = controls.push(if exec.running {
-        button(text("Running…").size(13))
-            .padding([8, 14])
-            .style(theme::secondary_button)
+    if exec.running {
+        controls = controls.push(container(hrow(
+            7,
+            vec![
+                components::spinner(components::anim_phase(), 11.0, p.status_warning),
+                text("Running…").size(12).color(p.status_warning).into(),
+            ],
+        )));
     } else {
-        button(text("Run").size(13))
-            .padding([8, 14])
-            .style(theme::primary_button)
-            .on_press(Message::SubmitExec)
-    });
-
-    let mut status = row![].spacing(10).align_y(Alignment::Center);
-    status = status.push(muted("Press Enter to run  •  ↑/↓ command history"));
-    if let Some(code) = exec.exit_code {
-        status = status.push(text(format!("last exit: {code}")).size(10).color(
-            if code == 0 {
-                theme::palette().status_running
-            } else {
-                theme::palette().status_warning
-            },
+        controls = controls.push(components::action_button(
+            icons::PLAY,
+            "Run",
+            components::ButtonKind::Primary,
+            Some(Message::SubmitExec),
         ));
     }
+
+    let mut status_items: Vec<Element<'_, Message>> =
+        vec![muted("Press Enter to run  •  ↑/↓ command history")];
+    if let Some(code) = exec.exit_code {
+        status_items.push(
+            iced::widget::text(format!("{}: {code}", crate::locale::translate("Last exit")))
+                .size(10)
+                .color(if code == 0 {
+                    p.status_running
+                } else {
+                    p.status_warning
+                })
+                .into(),
+        );
+    }
+    let status = hrow(10, status_items);
 
     let content = column![transcript_view, controls, status].spacing(8);
 
@@ -358,18 +386,24 @@ fn overview<'a>(detail: &'a ContainerDetail) -> Element<'a, Message> {
     container(
         column![
             section_title("OVERVIEW"),
-            row![
-                info("Image", detail.image.clone()),
-                info("Network", detail.network_mode.clone()),
-            ]
-            .spacing(20),
-            row![
-                info("Name", detail.name.clone()),
-                info("Container ID", detail.short_id()),
-                info("PID", detail.pid.to_string()),
-                info("Exit code", detail.exit_code.to_string()),
-            ]
-            .spacing(20),
+            hrow_aligned(
+                20,
+                Alignment::Start,
+                vec![
+                    info("Image", detail.image.clone()),
+                    info("Network", detail.network_mode.clone()),
+                ],
+            ),
+            hrow_aligned(
+                20,
+                Alignment::Start,
+                vec![
+                    info("Name", detail.name.clone()),
+                    info("Container ID", detail.short_id()),
+                    info("PID", detail.pid.to_string()),
+                    info("Exit code", detail.exit_code.to_string()),
+                ],
+            ),
             info("Command", command),
             info("Started at", started),
         ]
@@ -385,15 +419,17 @@ fn ports_section<'a>(detail: &'a ContainerDetail) -> Element<'a, Message> {
     let content: Element<'a, Message> = if detail.ports.is_empty() {
         muted("No published ports.")
     } else {
-        let mut chips = row![].spacing(6);
-        for port in &detail.ports {
-            chips = chips.push(
+        let chips: Vec<Element<'_, Message>> = detail
+            .ports
+            .iter()
+            .map(|port| {
                 container(text(port.label()).size(11).color(theme::palette().text_muted))
                     .padding([3, 8])
-                    .style(theme::elevated_card),
-            );
-        }
-        chips.into()
+                    .style(theme::elevated_card)
+                    .into()
+            })
+            .collect();
+        hrow(6, chips).into()
     };
 
     container(column![section_title("PORTS"), content].spacing(8))
@@ -408,39 +444,44 @@ fn mounts_section<'a>(detail: &'a ContainerDetail) -> Element<'a, Message> {
         muted("No mounts.")
     } else {
         let mut rows = column![].spacing(6);
+        let arrow = if components::is_rtl() { "←" } else { "→" };
         for mount in &detail.mounts {
             let source = mount
                 .name
                 .clone()
                 .unwrap_or_else(|| mount.source.clone());
-            rows = rows.push(
-                row![
+            rows = rows.push(hrow(
+                8,
+                vec![
                     text(mount.kind.to_uppercase())
                         .size(9)
                         .color(theme::palette().accent_indigo)
-                        .width(Length::Fixed(70.0)),
+                        .width(Length::Fixed(70.0))
+                        .into(),
                     text(source)
                         .size(11)
                         .color(theme::palette().text_primary)
-                        .width(Length::FillPortion(3)),
-                    text("→")
+                        .width(Length::FillPortion(3))
+                        .into(),
+                    text(arrow)
                         .size(11)
-                        .color(theme::palette().text_muted),
+                        .color(theme::palette().text_muted)
+                        .into(),
                     text(mount.destination.clone())
                         .size(11)
                         .color(theme::palette().text_muted)
-                        .width(Length::FillPortion(3)),
+                        .width(Length::FillPortion(3))
+                        .into(),
                     text(if mount.read_write { "rw" } else { "ro" })
                         .size(9)
                         .color(if mount.read_write {
                             theme::palette().status_running
                         } else {
                             theme::palette().status_warning
-                        }),
-                ]
-                .spacing(8)
-                .align_y(Alignment::Center),
-            );
+                        })
+                        .into(),
+                ],
+            ));
         }
         rows.into()
     };
@@ -479,58 +520,84 @@ fn restart_policy_section<'a>(
     state: &'a DetailState,
     detail: &'a ContainerDetail,
 ) -> Element<'a, Message> {
-    let mut kinds = row![].spacing(6);
-    for kind in RestartPolicyKind::ALL {
-        kinds = kinds.push(
-            button(text(kind.label()).size(13))
-                .padding([8, 12])
-                .style(theme::nav_button(kind == state.restart_kind))
-                .on_press(Message::DetailRestartKindChanged(kind)),
+    let kinds = hrow(
+        6,
+        RestartPolicyKind::ALL
+            .iter()
+            .map(|&kind| {
+                button(text(kind.label()).size(13))
+                    .padding([8, 12])
+                    .style(theme::nav_button(kind == state.restart_kind))
+                    .on_press(Message::DetailRestartKindChanged(kind))
+                    .into()
+            })
+            .collect(),
+    );
+
+    let mut controls_items: Vec<Element<'_, Message>> = Vec::new();
+    if state.restart_kind == RestartPolicyKind::OnFailure {
+        controls_items.push(
+            text("Max retries")
+                .size(11)
+                .color(theme::palette().text_muted)
+                .into(),
+        );
+        controls_items.push(
+            crate::locale::text_input("0", &state.retry_count)
+                .on_input(Message::DetailRetryCountChanged)
+                .padding(7)
+                .width(Length::Fixed(90.0))
+                .style(theme::dark_input)
+                .into(),
         );
     }
-
-    let mut controls = row![].spacing(10).align_y(Alignment::Center);
-    if state.restart_kind == RestartPolicyKind::OnFailure {
-        controls = controls
-            .push(text("Max retries").size(11).color(theme::palette().text_muted))
-            .push(
-                crate::locale::text_input("0", &state.retry_count)
-                    .on_input(Message::DetailRetryCountChanged)
-                    .padding(7)
-                    .width(Length::Fixed(90.0))
-                    .style(theme::dark_input),
-            );
-    }
-    controls = controls.push(Space::with_width(Length::Fill));
+    controls_items.push(Space::with_width(Length::Fill).into());
 
     if state.saving_policy {
-        controls = controls.push(
-            text("Applying…")
-                .size(11)
-                .color(theme::palette().status_warning),
+        controls_items.push(
+            hrow(
+                6,
+                vec![
+                    components::spinner(
+                        components::anim_phase(),
+                        11.0,
+                        theme::palette().status_warning,
+                    ),
+                    text("Applying…")
+                        .size(11)
+                        .color(theme::palette().status_warning)
+                        .into(),
+                ],
+            )
+            .into(),
         );
     } else {
-        controls = controls.push(
+        controls_items.push(
             button(text("Apply policy").size(13))
                 .padding([8, 14])
                 .style(theme::primary_button)
-                .on_press(Message::ApplyRestartPolicy),
+                .on_press(Message::ApplyRestartPolicy)
+                .into(),
         );
     }
+    let controls = hrow(10, controls_items);
 
     container(
         column![
             section_title("RESTART POLICY"),
             kinds,
             muted(state.restart_kind.description()),
-            row![
-                info("Restart count", detail.restart.restart_count.to_string()),
-                info(
-                    "Max retry count",
-                    detail.restart.maximum_retry_count.to_string()
-                ),
-            ]
-            .spacing(20),
+            hrow_aligned(
+                20,
+                Alignment::Start,
+                vec![
+                    info("Restart count", detail.restart.restart_count.to_string()),
+                    info(
+                        "Max retry count",
+                        detail.restart.maximum_retry_count.to_string(),
+                    ),
+                ],
+            ),
             controls,
         ]
         .spacing(10),
@@ -559,23 +626,27 @@ fn healthcheck_section<'a>(detail: &'a ContainerDetail) -> Element<'a, Message> 
     container(
         column![
             section_title("HEALTHCHECK"),
-            row![
-                badge(
-                    health.status.label().to_string(),
-                    health_color(health.status)
-                ),
-                muted(health.test_label()),
-            ]
-            .spacing(10)
-            .align_y(Alignment::Center),
-            row![
-                info("Interval", format_ns(health.interval_ns)),
-                info("Timeout", format_ns(health.timeout_ns)),
-                info("Start period", format_ns(health.start_period_ns)),
-                info("Retries", option_i64(health.retries)),
-                info("Failing streak", health.failing_streak.to_string()),
-            ]
-            .spacing(18),
+            hrow(
+                10,
+                vec![
+                    badge(
+                        health.status.label().to_string(),
+                        health_color(health.status),
+                    ),
+                    muted(health.test_label()),
+                ],
+            ),
+            hrow_aligned(
+                18,
+                Alignment::Start,
+                vec![
+                    info("Interval", format_ns(health.interval_ns)),
+                    info("Timeout", format_ns(health.timeout_ns)),
+                    info("Start period", format_ns(health.start_period_ns)),
+                    info("Retries", option_i64(health.retries)),
+                    info("Failing streak", health.failing_streak.to_string()),
+                ],
+            ),
             checks_list(health),
         ]
         .spacing(10),
@@ -599,25 +670,30 @@ fn checks_list<'a>(health: &'a HealthcheckInfo) -> Element<'a, Message> {
             theme::palette().status_error
         };
         let output = truncate(&check.output.replace('\n', " ⏎ "), 160);
-        rows = rows.push(
-            row![
-                text(format!("#{}", health.checks.len() - index))
+        rows = rows.push(hrow(
+            8,
+            vec![
+                iced::widget::text(format!("#{}", health.checks.len() - index))
                     .size(9)
                     .color(theme::palette().text_muted)
-                    .width(Length::Fixed(24.0)),
-                text(format!("exit {}", check.exit_code))
+                    .width(Length::Fixed(24.0))
+                    .into(),
+                iced::widget::text(format!("{} {}", crate::locale::translate("exit"), check.exit_code))
                     .size(9)
                     .color(color)
-                    .width(Length::Fixed(54.0)),
-                text(check.start.clone())
+                    .width(Length::Fixed(54.0))
+                    .into(),
+                iced::widget::text(check.start.clone())
                     .size(9)
                     .color(theme::palette().text_muted)
-                    .width(Length::Fixed(150.0)),
-                text(output).size(10).color(theme::palette().text_muted),
-            ]
-            .spacing(8)
-            .align_y(Alignment::Center),
-        );
+                    .width(Length::Fixed(150.0))
+                    .into(),
+                iced::widget::text(output)
+                    .size(10)
+                    .color(theme::palette().text_muted)
+                    .into(),
+            ],
+        ));
     }
     rows.into()
 }

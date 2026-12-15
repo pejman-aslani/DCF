@@ -1,57 +1,97 @@
-use crate::locale::text;
 use crate::app::Message;
+use crate::locale::text;
 use crate::theme;
-use iced::widget::{button, column, container, row,  Space};
-use iced::{Alignment, Element, Length};
+use crate::ui::components::{self, hrow};
+use crate::ui::icons;
+use crate::ui::modals::overlay;
+use iced::widget::{column, container};
+use iced::{Element, Length};
 
 /// Destructive-action confirmation overlay (currently used for container removal).
 pub fn view<'a>(container_id: &'a str, container_name: &'a str) -> Element<'a, Message> {
-    let card = container(
-        column![
-            row![
-                text("Remove container").size(19).color(theme::palette().text_primary),
-                Space::with_width(Length::Fill),
-                button(text("Close").size(13))
-                    .padding([8, 12])
-                    .style(theme::secondary_button)
-                    .on_press(Message::CancelRemove),
+    let p = theme::palette();
+
+    let header = hrow(
+        10,
+        vec![
+            components::icon_badge(icons::WARNING, p.status_error),
+            column![
+                text("Remove container").size(17).color(p.text_primary),
+                text(format!("{} \"{container_name}\"", crate::locale::translate("container")))
+                    .size(10)
+                    .color(p.text_muted),
             ]
-            .align_y(Alignment::Center),
-            text(format!(
-                "\"{container_name}\" will be force-removed. Running processes are killed and the container cannot be restored."
-            ))
-            .size(13)
-            .color(theme::palette().text_muted),
-            text("Images, volumes and networks are not affected.")
-                .size(12)
-                .color(theme::palette().text_muted),
-            row![
-                Space::with_width(Length::Fill),
-                button(text("Cancel").size(13))
-                    .padding([9, 16])
-                    .style(theme::secondary_button)
-                    .on_press(Message::CancelRemove),
-                button(text("Remove").size(13))
-                    .padding([9, 18])
-                    .style(theme::danger_button)
-                    .on_press(Message::ConfirmRemove(container_id.to_string())),
-            ]
-            .spacing(10),
-        ]
-        .spacing(14),
+            .spacing(2)
+            .into(),
+            components::spacer(),
+            components::action_button(
+                icons::CLOSE,
+                "Close",
+                components::ButtonKind::Ghost,
+                Some(Message::CancelRemove),
+            ),
+        ],
+    );
+
+    let warning = container(
+        hrow(
+            9,
+            vec![
+                text(icons::WARNING).size(14).color(p.status_error).into(),
+                column![
+                    text("This action cannot be undone.").size(12).color(p.status_error),
+                    text(format!(
+                        "\"{container_name}\" will be force-removed. Running processes are killed and the container cannot be restored."
+                    ))
+                    .size(11)
+                    .color(p.text_muted),
+                    text("Images, volumes and networks are not affected.")
+                        .size(11)
+                        .color(p.text_muted),
+                ]
+                .spacing(3)
+                .into(),
+            ],
+        )
+        .width(Length::Fill),
     )
-    .padding(24)
-    .width(Length::Fixed(440.0))
+    .padding(12)
+    .width(Length::Fill)
+    .style(move |_| container::Style {
+        background: Some(theme::with_alpha(p.status_error, 0.10).into()),
+        border: iced::Border {
+            color: theme::with_alpha(p.status_error, 0.45),
+            width: 1.0,
+            radius: 10.0.into(),
+        },
+        ..Default::default()
+    });
+
+    let footer = hrow(
+        8,
+        vec![
+            components::spacer(),
+            components::action_button(
+                icons::CLOSE,
+                "Cancel",
+                components::ButtonKind::Secondary,
+                Some(Message::CancelRemove),
+            ),
+            components::action_button(
+                icons::REMOVE,
+                "Remove",
+                components::ButtonKind::Danger,
+                Some(Message::ConfirmRemove(container_id.to_string())),
+            ),
+        ],
+    );
+
+    let card = container(
+        column![header, warning, components::divider(), footer].spacing(12),
+    )
+    .padding(20)
+    .width(Length::Fixed(460.0))
     .style(theme::surface_card);
 
-    container(card)
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .center_x(Length::Fill)
-        .center_y(Length::Fill)
-        .style(|_| container::Style {
-            background: Some(iced::Color::from_rgba(0.0, 0.0, 0.0, 0.65).into()),
-            ..Default::default()
-        })
-        .into()
+    overlay(card.into())
 }
