@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=DockForge
+GenericName=Docker Manager
+Comment=Modern native Docker manager for Linux
+Exec=dockforge
+Icon=dockforge
+Terminal=false
+Categories=Development;
+Keywords=docker;container;manager;volume;network;image;
+StartupWMClass=dockforge
