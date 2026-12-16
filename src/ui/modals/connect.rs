@@ -130,7 +130,7 @@ pub fn view<'a>(state: &'a ConnectModalState) -> Element<'a, Message> {
     );
 
     let name_input = column![
-        text("Display Name").size(12).color(theme::palette().text_muted),
+        text("Display Name").size(13).color(theme::palette().text_muted),
         crate::locale::text_input("e.g. Production Server", &state.name)
             .on_input(Message::ConnectNameChanged)
             .padding(10)
@@ -140,7 +140,7 @@ pub fn view<'a>(state: &'a ConnectModalState) -> Element<'a, Message> {
 
     let fields: Element<'a, Message> = match state.kind {
         EndpointKind::Local => column![
-            text("Unix Socket Path").size(12).color(theme::palette().text_muted),
+            text("Unix Socket Path").size(13).color(theme::palette().text_muted),
             crate::locale::text_input("/var/run/docker.sock", &state.socket_path)
                 .on_input(Message::ConnectSocketChanged)
                 .padding(10)
@@ -149,7 +149,7 @@ pub fn view<'a>(state: &'a ConnectModalState) -> Element<'a, Message> {
         .spacing(4)
         .into(),
         EndpointKind::Tcp => column![
-            text("Docker TCP URL").size(12).color(theme::palette().text_muted),
+            text("Docker TCP URL").size(13).color(theme::palette().text_muted),
             crate::locale::text_input("tcp://192.168.1.50:2375", &state.tcp_url)
                 .on_input(Message::ConnectTcpUrlChanged)
                 .padding(10)
@@ -158,27 +158,27 @@ pub fn view<'a>(state: &'a ConnectModalState) -> Element<'a, Message> {
         .spacing(4)
         .into(),
         EndpointKind::Tls => column![
-            text("Docker HTTPS URL").size(12).color(theme::palette().text_muted),
+            text("Docker HTTPS URL").size(13).color(theme::palette().text_muted),
             crate::locale::text_input("https://docker.example.com:2376", &state.tcp_url)
                 .on_input(Message::ConnectTcpUrlChanged)
                 .padding(10)
                 .style(theme::dark_input),
             text("CA Certificate (ca.pem)")
-                .size(12)
+                .size(13)
                 .color(theme::palette().text_muted),
             crate::locale::text_input("/path/to/ca.pem", &state.ca_path)
                 .on_input(Message::ConnectCaChanged)
                 .padding(10)
                 .style(theme::dark_input),
             text("Client Certificate (cert.pem)")
-                .size(12)
+                .size(13)
                 .color(theme::palette().text_muted),
             crate::locale::text_input("/path/to/cert.pem", &state.cert_path)
                 .on_input(Message::ConnectCertChanged)
                 .padding(10)
                 .style(theme::dark_input),
             text("Client Key (key.pem)")
-                .size(12)
+                .size(13)
                 .color(theme::palette().text_muted),
             crate::locale::text_input("/path/to/key.pem", &state.key_path)
                 .on_input(Message::ConnectKeyChanged)
@@ -193,7 +193,7 @@ pub fn view<'a>(state: &'a ConnectModalState) -> Element<'a, Message> {
                 Alignment::Start,
                 vec![
                     column![
-                        text("SSH User").size(12).color(theme::palette().text_muted),
+                        text("SSH User").size(13).color(theme::palette().text_muted),
                         crate::locale::text_input("root", &state.ssh_user)
                             .on_input(Message::ConnectSshUserChanged)
                             .padding(10)
@@ -203,7 +203,7 @@ pub fn view<'a>(state: &'a ConnectModalState) -> Element<'a, Message> {
                     .width(Length::FillPortion(2))
                     .into(),
                     column![
-                        text("Host / IP").size(12).color(theme::palette().text_muted),
+                        text("Host / IP").size(13).color(theme::palette().text_muted),
                         crate::locale::text_input("10.0.0.12", &state.ssh_host)
                             .on_input(Message::ConnectSshHostChanged)
                             .padding(10)
@@ -213,7 +213,7 @@ pub fn view<'a>(state: &'a ConnectModalState) -> Element<'a, Message> {
                     .width(Length::FillPortion(4))
                     .into(),
                     column![
-                        text("Port").size(12).color(theme::palette().text_muted),
+                        text("Port").size(13).color(theme::palette().text_muted),
                         crate::locale::text_input("22", &state.ssh_port)
                             .on_input(Message::ConnectSshPortChanged)
                             .padding(10)
@@ -225,14 +225,14 @@ pub fn view<'a>(state: &'a ConnectModalState) -> Element<'a, Message> {
                 ],
             ),
             text("Identity File (optional, e.g. ~/.ssh/id_ed25519)")
-                .size(12)
+                .size(13)
                 .color(theme::palette().text_muted),
             crate::locale::text_input("Leave empty for ssh-agent / default key", &state.ssh_key)
                 .on_input(Message::ConnectSshKeyChanged)
                 .padding(10)
                 .style(theme::dark_input),
             text("Remote Docker Socket")
-                .size(12)
+                .size(13)
                 .color(theme::palette().text_muted),
             crate::locale::text_input("/var/run/docker.sock", &state.ssh_remote_socket)
                 .on_input(Message::ConnectSshRemoteSocketChanged)
@@ -253,9 +253,9 @@ pub fn view<'a>(state: &'a ConnectModalState) -> Element<'a, Message> {
         vec![
             components::icon_badge(icons::CONNECT, p.accent_cyan),
             column![
-                text("Add Docker Host").size(18).color(p.text_primary),
+                text("Add Docker Host").size(19).color(p.text_primary),
                 text("Connect to a local socket, TCP/TLS endpoint, or a host over SSH.")
-                    .size(10)
+                    .size(12)
                     .color(p.text_muted),
             ]
             .spacing(2)
@@ -304,7 +304,7 @@ pub fn view<'a>(state: &'a ConnectModalState) -> Element<'a, Message> {
 }
 
 fn tab_btn<'a>(label: &'a str, kind: EndpointKind, current: EndpointKind) -> Element<'a, Message> {
-    button(text(label).size(12))
+    button(text(label).size(13))
         .padding([7, 12])
         .style(theme::nav_button(kind == current))
         .on_press(Message::ConnectKindChanged(kind))

@@ -29,9 +29,7 @@ pub fn view<'a>(
     let refresh_label: Element<'a, Message> = if busy {
         components::spinner(components::anim_phase(), 12.0, p.text_primary)
     } else {
-        text(components::icon_label(icons::REFRESH, "Refresh"))
-            .size(12)
-            .into()
+        components::icon_text(icons::REFRESH, "Refresh", p.text_primary, 13.0)
     };
     let refresh = button(refresh_label)
         .padding([8, 14])
@@ -57,11 +55,11 @@ pub fn view<'a>(
                 10,
                 vec![
                     components::icon_badge(icons::WARNING, p.status_error),
-                    text("Connection Failed").size(17).color(p.status_error).into(),
+                    text("Connection Failed").size(18).color(p.status_error).into(),
                 ],
             )
             .into(),
-            text(err).size(12).color(p.text_muted).into(),
+            text(err).size(13).color(p.text_muted).into(),
             hrow(
                 8,
                 vec![
@@ -83,7 +81,7 @@ pub fn view<'a>(
         ]),
         (ConnectionState::Connecting, None) => components::panel(vec![
             text("Connecting to Docker Engine...")
-                .size(15)
+                .size(16)
                 .color(p.accent_cyan)
                 .into(),
             components::loading_bar_auto(p.accent_cyan),
@@ -150,12 +148,12 @@ pub fn view<'a>(
                                 components::icon_badge(icons::WARNING, p.status_error),
                                 column![
                                     text("CONTAINERS NEED ATTENTION")
-                                        .size(10)
+                                        .size(12)
                                         .color(p.status_error),
                                     text(format!(
                                         "{unhealthy} unhealthy  •  {restarting} crash-looping"
                                     ))
-                                    .size(12)
+                                    .size(13)
                                     .color(p.text_primary),
                                 ]
                                 .spacing(3)
@@ -249,7 +247,7 @@ pub fn view<'a>(
                     icons::DISK,
                     vec![
                         text("Reading host CPU, memory, and disk…")
-                            .size(11)
+                            .size(13)
                             .color(p.text_muted)
                             .into(),
                         components::loading_bar_auto(p.accent_indigo),
@@ -262,7 +260,7 @@ pub fn view<'a>(
         }
         _ => components::panel(vec![
             text("Waiting for Docker Engine data...")
-                .size(13)
+                .size(14)
                 .color(p.text_muted)
                 .into(),
             components::loading_bar_auto(p.accent_cyan),

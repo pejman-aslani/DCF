@@ -28,6 +28,17 @@ pub fn set_variant(value: ThemeVariant) {
 }
 
 pub fn palette() -> Palette {
+    let variant = match VARIANT.load(Ordering::Relaxed) {
+        1 => ThemeVariant::Nord,
+        2 => ThemeVariant::TokyoNight,
+        3 => ThemeVariant::HighContrastLight,
+        _ => ThemeVariant::DarkSlate,
+    };
+    palette_for(variant)
+}
+
+/// Palette for an arbitrary theme variant, used for previews in Settings.
+pub fn palette_for(variant: ThemeVariant) -> Palette {
     let dark = Palette {
         bg_primary: Color::from_rgb(0.043, 0.055, 0.075),
         bg_surface: Color::from_rgb(0.071, 0.090, 0.118),
@@ -42,8 +53,8 @@ pub fn palette() -> Palette {
         status_error: Color::from_rgb(1.000, 0.361, 0.361),
         status_stopped: Color::from_rgb(0.420, 0.467, 0.533),
     };
-    match VARIANT.load(Ordering::Relaxed) {
-        1 => Palette {
+    match variant {
+        ThemeVariant::Nord => Palette {
             bg_primary: Color::from_rgb(0.180, 0.204, 0.251),
             bg_surface: Color::from_rgb(0.220, 0.251, 0.310),
             bg_elevated: Color::from_rgb(0.271, 0.310, 0.376),
@@ -57,7 +68,7 @@ pub fn palette() -> Palette {
             status_error: Color::from_rgb(0.749, 0.380, 0.416),
             status_stopped: Color::from_rgb(0.420, 0.467, 0.533),
         },
-        2 => Palette {
+        ThemeVariant::TokyoNight => Palette {
             bg_primary: Color::from_rgb(0.071, 0.055, 0.118),
             bg_surface: Color::from_rgb(0.110, 0.090, 0.176),
             bg_elevated: Color::from_rgb(0.157, 0.129, 0.243),
@@ -71,7 +82,7 @@ pub fn palette() -> Palette {
             status_error: Color::from_rgb(0.965, 0.373, 0.435),
             status_stopped: Color::from_rgb(0.416, 0.376, 0.518),
         },
-        3 => Palette {
+        ThemeVariant::HighContrastLight => Palette {
             bg_primary: Color::from_rgb(0.961, 0.969, 0.980),
             bg_surface: Color::from_rgb(1.0, 1.0, 1.0),
             bg_elevated: Color::from_rgb(0.910, 0.929, 0.953),
@@ -397,7 +408,7 @@ fn mix(a: Color, b: Color, amount: f32) -> Color {
     )
 }
 
-fn contrast_text(background: Color) -> Color {
+pub fn contrast_text(background: Color) -> Color {
     let luminance = 0.2126 * background.r + 0.7152 * background.g + 0.0722 * background.b;
     if luminance > 0.52 {
         Color::from_rgb(0.05, 0.07, 0.10)

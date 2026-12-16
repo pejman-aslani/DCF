@@ -75,7 +75,7 @@ pub fn view(state: &ImagesState) -> Element<'_, Message> {
         icons::IMAGE,
         vec![
             text("Use redis:7 for Docker Hub, or registry.example.com/team/image:tag for a custom registry. Credentials are sent with this pull and are not saved.")
-                .size(10)
+                .size(12)
                 .color(p.text_muted)
                 .into(),
             hrow(
@@ -126,7 +126,7 @@ pub fn view(state: &ImagesState) -> Element<'_, Message> {
         icons::DATABASE,
         vec![
             text("Database presets use persistent named volumes and generate passwords when left blank. Published ports bind to loopback. Traefik Docker discovery requires adding the Docker socket mount explicitly.")
-                .size(10)
+                .size(12)
                 .color(p.text_muted)
                 .into(),
             templates.into(),
@@ -174,13 +174,13 @@ pub fn view(state: &ImagesState) -> Element<'_, Message> {
             hrow(
                 8,
                 vec![
-                    text("Template selected: ").size(10).color(p.text_muted).into(),
+                    text("Template selected: ").size(12).color(p.text_muted).into(),
                     iced::widget::text(if state.service_kind.is_empty() {
                         "—".to_string()
                     } else {
                         state.service_kind.clone()
                     })
-                    .size(11)
+                    .size(13)
                     .color(p.accent_cyan)
                     .into(),
                     components::spacer(),
@@ -246,7 +246,7 @@ pub fn view(state: &ImagesState) -> Element<'_, Message> {
 }
 
 fn service_template<'a>(label: &'a str, message: Message) -> Element<'a, Message> {
-    button(text(label).size(12))
+    button(text(label).size(13))
         .padding([7, 11])
         .style(theme::secondary_button)
         .on_press(message)
@@ -295,15 +295,15 @@ fn image_row<'a>(image: &'a ImageInfo) -> Element<'a, Message> {
                         6,
                         vec![
                             text(format!("{} {}", crate::locale::translate("ID"), image.short_id()))
-                                .size(9)
+                                .size(11)
                                 .color(p.text_muted)
                                 .into(),
                             iced::widget::text(format_bytes(image.size.max(0) as u64))
-                                .size(9)
+                                .size(11)
                                 .color(p.text_muted)
                                 .into(),
                             iced::widget::text(created)
-                                .size(9)
+                                .size(11)
                                 .color(p.text_muted)
                                 .into(),
                             text(format!(
@@ -311,7 +311,7 @@ fn image_row<'a>(image: &'a ImageInfo) -> Element<'a, Message> {
                                 image.containers,
                                 crate::locale::translate("container(s)")
                             ))
-                            .size(9)
+                            .size(11)
                             .color(p.text_muted)
                             .into(),
                         ],
@@ -342,7 +342,7 @@ fn loading_state<'a>(label: &str) -> Element<'a, Message> {
     container(
         column![
             components::spinner(components::anim_phase(), 24.0, p.accent_cyan),
-            text(label).size(13).color(p.text_primary),
+            text(label).size(14).color(p.text_primary),
             container(components::loading_bar_auto(p.accent_cyan)).width(Length::Fixed(220.0)),
         ]
         .spacing(10)

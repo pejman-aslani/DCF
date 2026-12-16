@@ -16,9 +16,9 @@ pub fn view<'a>(container_id: &'a str, container_name: &'a str) -> Element<'a, M
         vec![
             components::icon_badge(icons::WARNING, p.status_error),
             column![
-                text("Remove container").size(17).color(p.text_primary),
+                text("Remove container").size(18).color(p.text_primary),
                 text(format!("{} \"{container_name}\"", crate::locale::translate("container")))
-                    .size(10)
+                    .size(12)
                     .color(p.text_muted),
             ]
             .spacing(2)
@@ -37,16 +37,16 @@ pub fn view<'a>(container_id: &'a str, container_name: &'a str) -> Element<'a, M
         hrow(
             9,
             vec![
-                text(icons::WARNING).size(14).color(p.status_error).into(),
+                icons::icon(icons::WARNING, 18.0, p.status_error),
                 column![
-                    text("This action cannot be undone.").size(12).color(p.status_error),
+                    text("This action cannot be undone.").size(13).color(p.status_error),
                     text(format!(
                         "\"{container_name}\" will be force-removed. Running processes are killed and the container cannot be restored."
                     ))
-                    .size(11)
+                    .size(13)
                     .color(p.text_muted),
                     text("Images, volumes and networks are not affected.")
-                        .size(11)
+                        .size(13)
                         .color(p.text_muted),
                 ]
                 .spacing(3)

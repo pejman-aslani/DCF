@@ -169,9 +169,9 @@ pub fn view<'a>(state: &'a DetailState) -> Element<'a, Message> {
     let mut title_items: Vec<Element<'a, Message>> = vec![
         components::icon_badge(icons::DETAILS, p.accent_cyan),
         column![
-            text(&state.container_name).size(18).color(p.text_primary),
+            text(&state.container_name).size(19).color(p.text_primary),
             iced::widget::text(format!("container #{}", short_id(&state.container_id)))
-                .size(10)
+                .size(12)
                 .color(p.text_muted),
         ]
         .spacing(2)
@@ -196,7 +196,7 @@ pub fn view<'a>(state: &'a DetailState) -> Element<'a, Message> {
                 8,
                 vec![
                     components::spinner(components::anim_phase(), 13.0, p.accent_cyan),
-                    text("Inspecting container…").size(12).color(p.accent_cyan).into(),
+                    text("Inspecting container…").size(13).color(p.accent_cyan).into(),
                 ],
             ),
         );
@@ -212,15 +212,13 @@ pub fn view<'a>(state: &'a DetailState) -> Element<'a, Message> {
 
     let mut tabs = vec![];
     for tab in DetailTab::ALL {
+        let tab_icon = match tab {
+            DetailTab::Overview => icons::TABLE,
+            DetailTab::Terminal => icons::TERMINAL,
+        };
+        let tab_color = if tab == state.tab { p.accent_cyan } else { p.text_muted };
         tabs.push(
-            button(text(components::icon_label(
-                match tab {
-                    DetailTab::Overview => icons::TABLE,
-                    DetailTab::Terminal => icons::TERMINAL,
-                },
-                tab.label(),
-            ))
-            .size(12))
+            button(components::icon_text(tab_icon, tab.label(), tab_color, 13.0))
             .padding([7, 12])
             .style(theme::nav_button(tab == state.tab))
             .on_press(Message::DetailTabChanged(tab))
@@ -293,7 +291,7 @@ fn terminal_section(state: &DetailState) -> Element<'_, Message> {
         };
         transcript = transcript.push(
             text(line.text.clone())
-                .size(11)
+                .size(13)
                 .font(iced::Font::MONOSPACE)
                 .color(color),
         );
@@ -332,7 +330,7 @@ fn terminal_section(state: &DetailState) -> Element<'_, Message> {
             7,
             vec![
                 components::spinner(components::anim_phase(), 11.0, p.status_warning),
-                text("Running…").size(12).color(p.status_warning).into(),
+                text("Running…").size(13).color(p.status_warning).into(),
             ],
         )));
     } else {
@@ -349,7 +347,7 @@ fn terminal_section(state: &DetailState) -> Element<'_, Message> {
     if let Some(code) = exec.exit_code {
         status_items.push(
             iced::widget::text(format!("{}: {code}", crate::locale::translate("Last exit")))
-                .size(10)
+                .size(12)
                 .color(if code == 0 {
                     p.status_running
                 } else {
@@ -372,7 +370,7 @@ fn terminal_section(state: &DetailState) -> Element<'_, Message> {
 }
 
 fn element_header<'a>(label: &'a str) -> Element<'a, Message> {
-    text(label).size(9).color(theme::palette().text_muted).into()
+    text(label).size(11).color(theme::palette().text_muted).into()
 }
 
 fn overview<'a>(detail: &'a ContainerDetail) -> Element<'a, Message> {
@@ -423,7 +421,7 @@ fn ports_section<'a>(detail: &'a ContainerDetail) -> Element<'a, Message> {
             .ports
             .iter()
             .map(|port| {
-                container(text(port.label()).size(11).color(theme::palette().text_muted))
+                container(text(port.label()).size(13).color(theme::palette().text_muted))
                     .padding([3, 8])
                     .style(theme::elevated_card)
                     .into()
@@ -454,26 +452,26 @@ fn mounts_section<'a>(detail: &'a ContainerDetail) -> Element<'a, Message> {
                 8,
                 vec![
                     text(mount.kind.to_uppercase())
-                        .size(9)
+                        .size(11)
                         .color(theme::palette().accent_indigo)
                         .width(Length::Fixed(70.0))
                         .into(),
                     text(source)
-                        .size(11)
+                        .size(13)
                         .color(theme::palette().text_primary)
                         .width(Length::FillPortion(3))
                         .into(),
                     text(arrow)
-                        .size(11)
+                        .size(13)
                         .color(theme::palette().text_muted)
                         .into(),
                     text(mount.destination.clone())
-                        .size(11)
+                        .size(13)
                         .color(theme::palette().text_muted)
                         .width(Length::FillPortion(3))
                         .into(),
                     text(if mount.read_write { "rw" } else { "ro" })
-                        .size(9)
+                        .size(11)
                         .color(if mount.read_write {
                             theme::palette().status_running
                         } else {
@@ -501,7 +499,7 @@ fn env_section<'a>(detail: &'a ContainerDetail) -> Element<'a, Message> {
         for entry in detail.env.iter().take(60) {
             lines = lines.push(
                 text(truncate(entry, 120))
-                    .size(10)
+                    .size(12)
                     .font(iced::Font::MONOSPACE)
                     .color(theme::palette().text_muted),
             );
@@ -525,7 +523,7 @@ fn restart_policy_section<'a>(
         RestartPolicyKind::ALL
             .iter()
             .map(|&kind| {
-                button(text(kind.label()).size(13))
+                button(text(kind.label()).size(14))
                     .padding([8, 12])
                     .style(theme::nav_button(kind == state.restart_kind))
                     .on_press(Message::DetailRestartKindChanged(kind))
@@ -538,7 +536,7 @@ fn restart_policy_section<'a>(
     if state.restart_kind == RestartPolicyKind::OnFailure {
         controls_items.push(
             text("Max retries")
-                .size(11)
+                .size(13)
                 .color(theme::palette().text_muted)
                 .into(),
         );
@@ -564,7 +562,7 @@ fn restart_policy_section<'a>(
                         theme::palette().status_warning,
                     ),
                     text("Applying…")
-                        .size(11)
+                        .size(13)
                         .color(theme::palette().status_warning)
                         .into(),
                 ],
@@ -573,7 +571,7 @@ fn restart_policy_section<'a>(
         );
     } else {
         controls_items.push(
-            button(text("Apply policy").size(13))
+            button(text("Apply policy").size(14))
                 .padding([8, 14])
                 .style(theme::primary_button)
                 .on_press(Message::ApplyRestartPolicy)
@@ -674,22 +672,22 @@ fn checks_list<'a>(health: &'a HealthcheckInfo) -> Element<'a, Message> {
             8,
             vec![
                 iced::widget::text(format!("#{}", health.checks.len() - index))
-                    .size(9)
+                    .size(11)
                     .color(theme::palette().text_muted)
                     .width(Length::Fixed(24.0))
                     .into(),
                 iced::widget::text(format!("{} {}", crate::locale::translate("exit"), check.exit_code))
-                    .size(9)
+                    .size(11)
                     .color(color)
                     .width(Length::Fixed(54.0))
                     .into(),
                 iced::widget::text(check.start.clone())
-                    .size(9)
+                    .size(11)
                     .color(theme::palette().text_muted)
                     .width(Length::Fixed(150.0))
                     .into(),
                 iced::widget::text(output)
-                    .size(10)
+                    .size(12)
                     .color(theme::palette().text_muted)
                     .into(),
             ],
@@ -710,11 +708,11 @@ fn crash_loop_banner<'a>(detail: &'a ContainerDetail) -> Element<'a, Message> {
     container(
         column![
             text("CRASH LOOP / UNHEALTHY")
-                .size(11)
+                .size(13)
                 .color(theme::palette().status_error),
-            text(reason).size(12).color(theme::palette().text_muted),
+            text(reason).size(13).color(theme::palette().text_muted),
             text("Inspect the live logs and healthcheck output below before restarting.")
-                .size(11)
+                .size(13)
                 .color(theme::palette().text_muted),
         ]
         .spacing(3),
@@ -747,11 +745,11 @@ fn crash_loop_banner<'a>(detail: &'a ContainerDetail) -> Element<'a, Message> {
 }
 
 fn section_title<'a>(label: &'a str) -> Element<'a, Message> {
-    text(label).size(9).color(theme::palette().text_muted).into()
+    text(label).size(11).color(theme::palette().text_muted).into()
 }
 
 fn badge(label: String, color: Color) -> Element<'static, Message> {
-    container(text(label).size(9).color(color))
+    container(text(label).size(11).color(color))
         .padding([3, 7])
         .style(theme::badge_style(color))
         .into()

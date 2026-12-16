@@ -159,7 +159,7 @@ pub fn view(state: &DevToolsState) -> Element<'_, Message> {
                 } else {
                     state.compose_output.clone()
                 })
-                .size(10)
+                .size(12)
                 .font(iced::Font::MONOSPACE)
                 .color(p.text_primary),
             )
@@ -175,7 +175,7 @@ pub fn view(state: &DevToolsState) -> Element<'_, Message> {
         icons::DISK,
         vec![
             text("Review Docker image, container, volume, and build-cache usage before pruning unused resources.")
-                .size(10)
+                .size(12)
                 .color(p.text_muted)
                 .into(),
             container(
@@ -184,7 +184,7 @@ pub fn view(state: &DevToolsState) -> Element<'_, Message> {
                 } else {
                     state.disk_summary.clone()
                 })
-                .size(10)
+                .size(12)
                 .color(p.text_primary),
             )
             .padding(10)

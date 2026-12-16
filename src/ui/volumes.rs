@@ -51,7 +51,7 @@ pub fn view(state: &VolumesState) -> Element<'_, Message> {
     let create_bar = hrow(
         8,
         vec![
-            text("NEW VOLUME").size(9).color(p.text_muted).into(),
+            text("NEW VOLUME").size(11).color(p.text_muted).into(),
             locale::text_input("Volume name…", &state.new_name)
                 .on_input(Message::VolumeNameChanged)
                 .on_submit(Message::CreateVolume)
@@ -146,7 +146,7 @@ fn volume_row<'a>(volume: &'a VolumeInfo) -> Element<'a, Message> {
                     hrow(
                         7,
                         vec![
-                            text(&volume.name).size(13).color(p.text_primary).into(),
+                            text(&volume.name).size(14).color(p.text_primary).into(),
                             usage_badge,
                         ],
                     ),
@@ -154,15 +154,15 @@ fn volume_row<'a>(volume: &'a VolumeInfo) -> Element<'a, Message> {
                         6,
                         vec![
                             text(format!("{} {}", crate::locale::translate("driver"), volume.driver))
-                                .size(9)
+                                .size(11)
                                 .color(p.text_muted)
                                 .into(),
                             text(format!("{} {size}", crate::locale::translate("size")))
-                                .size(9)
+                                .size(11)
                                 .color(p.text_muted)
                                 .into(),
                             text(format!("{} {}", crate::locale::translate("scope"), volume.scope))
-                                .size(9)
+                                .size(11)
                                 .color(p.text_muted)
                                 .into(),
                             text(format!(
@@ -170,13 +170,13 @@ fn volume_row<'a>(volume: &'a VolumeInfo) -> Element<'a, Message> {
                                 crate::locale::translate("created"),
                                 volume.created_at.as_deref().unwrap_or("-")
                             ))
-                            .size(9)
+                            .size(11)
                             .color(p.text_muted)
                             .into(),
                         ],
                     ),
                     iced::widget::text(&volume.mountpoint)
-                        .size(9)
+                        .size(11)
                         .font(iced::Font::MONOSPACE)
                         .color(p.text_muted),
                     label_chips(&volume.labels),
@@ -209,7 +209,7 @@ fn volume_row<'a>(volume: &'a VolumeInfo) -> Element<'a, Message> {
 fn label_chips(labels: &[(String, String)]) -> Element<'_, Message> {
     let p = theme::palette();
     if labels.is_empty() {
-        return text("no labels").size(9).color(p.text_muted).into();
+        return text("no labels").size(11).color(p.text_muted).into();
     }
     let mut chips = vec![];
     for (key, value) in labels.iter().take(5) {
@@ -219,7 +219,7 @@ fn label_chips(labels: &[(String, String)]) -> Element<'_, Message> {
     if labels.len() > 5 {
         chips.push(
             iced::widget::text(format!("+{} labels", labels.len() - 5))
-                .size(9)
+                .size(11)
                 .color(p.text_muted)
                 .into(),
         );
@@ -232,7 +232,7 @@ fn loading_state<'a>(label: &str) -> Element<'a, Message> {
     container(
         column![
             components::spinner(components::anim_phase(), 24.0, p.accent_cyan),
-            text(label).size(13).color(p.text_primary),
+            text(label).size(14).color(p.text_primary),
             container(components::loading_bar_auto(p.accent_cyan)).width(Length::Fixed(220.0)),
         ]
         .spacing(10)

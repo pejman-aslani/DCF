@@ -19,7 +19,7 @@ pub fn view<'a>(
     let p = theme::palette();
 
     // ---------------------------------------------------------------- brand --
-    let mark = container(text("DF").size(14).color(p.bg_primary))
+    let mark = container(text("DF").size(15).color(p.bg_primary))
         .padding([7, 9])
         .style(move |_| container::Style {
             background: Some(p.accent_cyan.into()),
@@ -31,8 +31,8 @@ pub fn view<'a>(
             ..Default::default()
         });
     let brand_name = column![
-        text("DockForge").size(17).color(p.text_primary),
-        text("Docker Manager").size(10).color(p.text_muted),
+        text("DockForge").size(18).color(p.text_primary),
+        text("Docker Manager").size(12).color(p.text_muted),
     ]
     .spacing(1);
     let brand = hrow(10, vec![mark.into(), brand_name.into()]);
@@ -55,14 +55,14 @@ pub fn view<'a>(
     let status_badge = container(
         hrow(
             7,
-            vec![status_marker, text(status_label).size(10).color(status_color).into()],
+            vec![status_marker, text(status_label).size(12).color(status_color).into()],
         ),
     )
     .padding([4, 9])
     .style(theme::badge_style(status_color));
 
     // ---------------------------------------------------------------- hosts --
-    let host_label = text("HOSTS").size(10).color(p.text_muted);
+    let host_label = text("HOSTS").size(12).color(p.text_muted);
     let add_host = components::icon_button(icons::ADD, components::ButtonKind::Ghost, Some(Message::OpenConnectModal));
     let host_header = hrow(8, vec![host_label.into(), components::spacer(), add_host]);
 
@@ -71,15 +71,15 @@ pub fn view<'a>(
         let is_active = host.id == active_host_id;
         let dot = components::status_dot(if is_active { p.accent_cyan } else { p.status_stopped }, 6.0);
         let labels = column![
-            text(&host.name).size(13).color(if is_active { p.text_primary } else { p.text_muted }),
-            text(host.endpoint.display_uri()).size(10).color(p.text_muted),
+            text(&host.name).size(14).color(if is_active { p.text_primary } else { p.text_muted }),
+            text(host.endpoint.display_uri()).size(12).color(p.text_muted),
         ]
         .spacing(2)
         .width(Length::Fill);
         let content = hrow(8, vec![dot, labels.into()]);
         let btn = button(content)
             .width(Length::Fill)
-            .padding([7, 10])
+            .padding([9, 12])
             .style(theme::nav_button(is_active))
             .on_press(Message::SelectHost(host.id.clone()));
         host_list = host_list.push(host_line(btn.into(), is_active));
@@ -101,21 +101,22 @@ pub fn view<'a>(
     let mut nav_col = column![].spacing(2);
     for (section, icon, label) in nav_items {
         let is_active = section == active_section;
-        let glyph = container(iced::widget::text(icon).size(16).color(if is_active {
+        let glyph = container(icons::icon(icon, 20.0, if is_active {
             p.accent_cyan
         } else {
             p.text_muted
         }))
-        .width(Length::Fixed(24.0))
-        .center_x(Length::Fixed(24.0));
+        .width(Length::Fixed(26.0))
+        .center_x(Length::Fixed(26.0))
+        .center_y(Length::Fixed(26.0));
         let label = text(label)
-            .size(13)
+            .size(14)
             .width(Length::Fill)
             .color(if is_active { p.text_primary } else { p.text_muted });
         let content = hrow(9, vec![glyph.into(), label.into()]);
         let btn = button(content)
             .width(Length::Fill)
-            .padding([8, 10])
+            .padding([10, 12])
             .style(theme::nav_button(is_active))
             .on_press(Message::Navigate(section));
         nav_col = nav_col.push(host_line(btn.into(), is_active));
@@ -126,7 +127,7 @@ pub fn view<'a>(
         let ram_gb = info.mem_total_bytes as f64 / (1024.0 * 1024.0 * 1024.0);
         container(
             column![
-                text("ENGINE SUMMARY").size(9).color(p.text_muted),
+                text("ENGINE SUMMARY").size(11).color(p.text_muted),
                 components::divider(),
                 summary_row("Running", info.containers_running.to_string(), p.status_running),
                 summary_row("CPUs / RAM", format!("{}c / {:.1} GiB", info.cpus, ram_gb), p.text_primary),
@@ -137,7 +138,7 @@ pub fn view<'a>(
         .padding(10)
         .style(theme::elevated_card)
     } else {
-        container(text("No engine data").size(11).color(p.text_muted))
+        container(text("No engine data").size(13).color(p.text_muted))
             .padding(10)
             .style(theme::elevated_card)
     };
@@ -149,7 +150,7 @@ pub fn view<'a>(
         host_header,
         scrollable(host_list).height(Length::Shrink),
         components::divider(),
-        text("WORKSPACE").size(9).color(p.text_muted),
+        text("WORKSPACE").size(11).color(p.text_muted),
         nav_col,
         Space::with_height(Length::Fill),
         footer,
@@ -185,9 +186,9 @@ fn summary_row<'a>(label: &str, value: String, color: iced::Color) -> Element<'a
         6,
         Alignment::Center,
         vec![
-            text(label).size(10).color(theme::palette().text_muted).into(),
+            text(label).size(12).color(theme::palette().text_muted).into(),
             components::spacer(),
-            iced::widget::text(value).size(10).color(color).into(),
+            iced::widget::text(value).size(12).color(color).into(),
         ],
     )
     .into()

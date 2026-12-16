@@ -84,7 +84,7 @@ pub fn view<'a>(
         for (port, names) in &conflicts {
             lines = lines.push(
                 text(format!("{} {port} → {}", locale::translate("Port"), names.join(", ")))
-                    .size(11)
+                    .size(13)
                     .color(p.status_error),
             );
         }
@@ -94,12 +94,12 @@ pub fn view<'a>(
                     hrow(
                         8,
                         vec![
-                            text(icons::WARNING).size(12).color(p.status_error).into(),
-                            text("PORT CONFLICTS DETECTED").size(10).color(p.status_error).into(),
+                            icons::icon(icons::WARNING, 16.0, p.status_error),
+                            text("PORT CONFLICTS DETECTED").size(12).color(p.status_error).into(),
                         ],
                     ),
                     text("More than one container publishes the same host port. Check the bindings before reconnecting or recreating containers.")
-                        .size(11)
+                        .size(13)
                         .color(p.text_muted),
                     lines,
                 ]
@@ -126,20 +126,20 @@ pub fn view<'a>(
             lines = lines.push(hrow(
                 8,
                 vec![
-                    text(a.clone()).size(11).color(p.text_primary).into(),
-                    iced::widget::text("──").size(11).color(p.accent_indigo).into(),
-                    text(via.clone()).size(11).color(p.accent_cyan).into(),
-                    iced::widget::text("──").size(11).color(p.accent_indigo).into(),
-                    text(b.clone()).size(11).color(p.text_primary).into(),
+                    text(a.clone()).size(13).color(p.text_primary).into(),
+                    iced::widget::text("──").size(13).color(p.accent_indigo).into(),
+                    text(via.clone()).size(13).color(p.accent_cyan).into(),
+                    iced::widget::text("──").size(13).color(p.accent_indigo).into(),
+                    text(b.clone()).size(13).color(p.text_primary).into(),
                 ],
             ));
         }
         body = body.push(
             container(
                 column![
-                    text("CONTAINER CONNECTION GRAPH").size(10).color(p.text_muted),
+                    text("CONTAINER CONNECTION GRAPH").size(12).color(p.text_muted),
                     text("Containers that share one or more networks can reach each other directly.")
-                        .size(11)
+                        .size(13)
                         .color(p.text_muted),
                     lines,
                 ]
@@ -191,7 +191,7 @@ fn create_form<'a>(state: &'a NetworksState) -> Element<'a, Message> {
     for driver in DRIVERS {
         let active = state.driver_or_default() == driver;
         drivers.push(
-            button(text(driver).size(12))
+            button(text(driver).size(13))
                 .padding([7, 11])
                 .style(theme::nav_button(active))
                 .on_press(Message::NetworkDriverChanged(driver.to_string()))
@@ -216,7 +216,7 @@ fn create_form<'a>(state: &'a NetworksState) -> Element<'a, Message> {
 
     container(
         column![
-            text("CREATE NETWORK").size(9).color(p.text_muted),
+            text("CREATE NETWORK").size(11).color(p.text_muted),
             hrow(
                 8,
                 vec![
@@ -250,7 +250,7 @@ fn create_form<'a>(state: &'a NetworksState) -> Element<'a, Message> {
             hrow(
                 8,
                 vec![
-                    text("DRIVER").size(9).color(p.text_muted).into(),
+                    text("DRIVER").size(11).color(p.text_muted).into(),
                     hrow(4, drivers).into(),
                     Space::with_width(Length::Fixed(8.0)).into(),
                     toggles.into(),
@@ -294,7 +294,7 @@ fn network_card<'a>(network: &'a NetworkInfo, state: &'a NetworksState) -> Eleme
 
     let is_selected = state.selected.as_deref() == Some(network.id.as_str());
 
-    let connect_toggle = button(text(if is_selected { "Close" } else { "Connect" }).size(12))
+    let connect_toggle = button(text(if is_selected { "Close" } else { "Connect" }).size(13))
         .padding([7, 11])
         .style(theme::nav_button(is_selected))
         .on_press(Message::SelectNetwork(network.id.clone()));
@@ -316,9 +316,9 @@ fn network_card<'a>(network: &'a NetworkInfo, state: &'a NetworksState) -> Eleme
                 hrow(
                     8,
                     vec![
-                        text(&network.name).size(14).color(p.text_primary).into(),
+                        text(&network.name).size(15).color(p.text_primary).into(),
                         text(format!("{} {}", crate::locale::translate("id"), short_id(&network.id)))
-                            .size(9)
+                            .size(11)
                             .color(p.text_muted)
                             .into(),
                     ],
@@ -336,7 +336,7 @@ fn network_card<'a>(network: &'a NetworkInfo, state: &'a NetworksState) -> Eleme
     let mut content = column![header_row].spacing(10);
 
     if network.members.is_empty() {
-        content = content.push(text("No containers connected.").size(11).color(p.text_muted));
+        content = content.push(text("No containers connected.").size(13).color(p.text_muted));
     } else {
         let mut members = column![].spacing(4);
         for member in &network.members {
@@ -349,7 +349,7 @@ fn network_card<'a>(network: &'a NetworkInfo, state: &'a NetworksState) -> Eleme
                 Space::with_width(Length::FillPortion(2)).into()
             } else {
                 iced::widget::text(member.ipv6.clone())
-                    .size(10)
+                    .size(12)
                     .font(iced::Font::MONOSPACE)
                     .color(p.text_muted)
                     .width(Length::FillPortion(2))
@@ -360,12 +360,12 @@ fn network_card<'a>(network: &'a NetworkInfo, state: &'a NetworksState) -> Eleme
                 vec![
                     components::status_dot(p.status_running, 6.0),
                     text(&member.name)
-                        .size(11)
+                        .size(13)
                         .color(p.text_primary)
                         .width(Length::FillPortion(2))
                         .into(),
                     iced::widget::text(ip)
-                        .size(10)
+                        .size(12)
                         .font(iced::Font::MONOSPACE)
                         .color(p.accent_cyan)
                         .width(Length::FillPortion(2))
@@ -390,7 +390,7 @@ fn network_card<'a>(network: &'a NetworkInfo, state: &'a NetworksState) -> Eleme
         content = content.push(components::divider());
         content = content.push(
             column![
-                text("CONNECT CONTAINER").size(9).color(p.text_muted),
+                text("CONNECT CONTAINER").size(11).color(p.text_muted),
                 hrow(
                     8,
                     vec![
@@ -517,7 +517,7 @@ fn loading_state<'a>(label: &str) -> Element<'a, Message> {
     container(
         column![
             components::spinner(components::anim_phase(), 24.0, p.accent_cyan),
-            text(label).size(13).color(p.text_primary),
+            text(label).size(14).color(p.text_primary),
             container(components::loading_bar_auto(p.accent_cyan)).width(Length::Fixed(220.0)),
         ]
         .spacing(10)
@@ -538,6 +538,10 @@ mod tests {
 
     fn container(name: &str, ports: &[(u16, u16)]) -> ContainerInfo {
         ContainerInfo {
+            source_path: None,
+            source_dockerfile: None,
+            source_build_args: None,
+            source_image: None,
             id: format!("id-{name}"),
             name: name.to_string(),
             image: "img".to_string(),

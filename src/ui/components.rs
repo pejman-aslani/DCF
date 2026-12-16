@@ -4,6 +4,7 @@
 use crate::app::Message;
 use crate::locale::{self, text};
 use crate::theme::{self, palette};
+use crate::ui::icons;
 use iced::border::Radius;
 use iced::mouse;
 use iced::widget::canvas::{self, Canvas, Frame, Geometry, Path, Program, Stroke};
@@ -78,15 +79,11 @@ pub fn divider() -> Element<'static, Message> {
 // Text primitives
 // ---------------------------------------------------------------------------
 
-pub fn icon_label(icon: &str, label: &str) -> String {
-    locale::icon_label(icon, label)
-}
-
 pub fn kv<'a>(label: &str, value: impl Into<String>) -> Element<'a, Message> {
     let value = value.into();
     column![
-        text(label).size(10).color(palette().text_muted),
-        text(value).size(12).color(palette().text_primary),
+        text(label).size(12).color(palette().text_muted),
+        text(value).size(13).color(palette().text_primary),
     ]
     .spacing(2)
     .into()
@@ -97,7 +94,7 @@ pub fn kv<'a>(label: &str, value: impl Into<String>) -> Element<'a, Message> {
 // ---------------------------------------------------------------------------
 
 pub fn page_header<'a>(
-    icon: &str,
+    icon: &'static str,
     heading: &str,
     subtitle: impl Into<String>,
     actions: Vec<Element<'a, Message>>,
@@ -107,12 +104,12 @@ pub fn page_header<'a>(
         10,
         vec![
             icon_badge(icon, p.accent_cyan),
-            text(heading).size(24).color(p.text_primary).into(),
+            text(heading).size(26).color(p.text_primary).into(),
         ],
     );
     let block = column![
         title_row,
-        text(subtitle.into()).size(12).color(p.text_muted),
+        text(subtitle.into()).size(13).color(p.text_muted),
     ]
     .spacing(5)
     .align_x(if is_rtl() {
@@ -127,24 +124,24 @@ pub fn page_header<'a>(
     hrow(12, children).width(Length::Fill).into()
 }
 
-pub fn icon_badge<'a>(icon: &str, color: Color) -> Element<'a, Message> {
-    container(text(icon).size(14).color(color))
-        .padding([6, 8])
+pub fn icon_badge<'a>(icon: &'static str, color: Color) -> Element<'a, Message> {
+    container(icons::icon(icon, 18.0, color))
+        .padding([8, 9])
         .style(theme::chip_style(color))
         .into()
 }
 
 pub fn section<'a>(
     heading: &str,
-    icon: &str,
+    icon: &'static str,
     children: Vec<Element<'a, Message>>,
 ) -> Element<'a, Message> {
     let p = palette();
     let head = hrow(
-        7,
+        8,
         vec![
-            text(icon).size(11).color(p.text_muted).into(),
-            text(heading).size(10).color(p.text_muted).into(),
+            icons::icon(icon, 16.0, p.text_muted),
+            text(heading).size(12).color(p.text_muted).into(),
         ],
     );
     let mut body = column![head].spacing(10);
@@ -176,7 +173,7 @@ pub fn panel<'a>(children: Vec<Element<'a, Message>>) -> Element<'a, Message> {
 
 pub fn pill<'a>(label: impl Into<String>, color: Color) -> Element<'a, Message> {
     let label = label.into();
-    container(text(label).size(9).color(color))
+    container(text(label).size(11).color(color))
         .padding([3, 8])
         .style(theme::badge_style(color))
         .into()
@@ -184,7 +181,7 @@ pub fn pill<'a>(label: impl Into<String>, color: Color) -> Element<'a, Message> 
 
 pub fn chip<'a>(label: impl Into<String>, color: Color) -> Element<'a, Message> {
     let label = label.into();
-    container(text(label).size(10).color(color))
+    container(text(label).size(12).color(color))
         .padding([3, 7])
         .style(theme::chip_style(color))
         .into()
@@ -212,15 +209,16 @@ pub fn banner<'a>(message: impl Into<String>, color: Color) -> Element<'a, Messa
         hrow(
             9,
             vec![
-                text(if color == palette().status_error {
-                    crate::ui::icons::WARNING
-                } else {
-                    crate::ui::icons::INFO
-                })
-                .size(12)
-                .color(color)
-                .into(),
-                text(message).size(12).color(color).into(),
+                icons::icon(
+                    if color == palette().status_error {
+                        icons::WARNING
+                    } else {
+                        icons::INFO
+                    },
+                    16.0,
+                    color,
+                ),
+                text(message).size(13).color(color).into(),
             ],
         )
         .width(Length::Fill),
@@ -240,7 +238,7 @@ pub fn banner<'a>(message: impl Into<String>, color: Color) -> Element<'a, Messa
 }
 
 pub fn empty_state<'a>(
-    icon: &str,
+    icon: &'static str,
     heading: &str,
     body: &str,
     action: Option<Element<'a, Message>>,
@@ -248,8 +246,8 @@ pub fn empty_state<'a>(
     let p = palette();
     let mut content = column![
         icon_badge(icon, p.text_muted),
-        text(heading).size(15).color(p.text_primary),
-        text(body).size(11).color(p.text_muted),
+        text(heading).size(16).color(p.text_primary),
+        text(body).size(13).color(p.text_muted),
     ]
     .spacing(8)
     .align_x(Alignment::Center);
@@ -287,19 +285,54 @@ fn button_style(kind: ButtonKind) -> fn(&Theme, button::Status) -> button::Style
     }
 }
 
+/// Foreground color used for an icon inside a button of the given kind.
+pub fn button_icon_color(kind: ButtonKind, enabled: bool) -> Color {
+    let p = palette();
+    match kind {
+        ButtonKind::Primary => {
+            let base = theme::contrast_text(p.accent_cyan);
+            if enabled { base } else { theme::with_alpha(base, 0.6) }
+        }
+        ButtonKind::Success => {
+            let base = theme::contrast_text(p.status_running);
+            if enabled { base } else { theme::with_alpha(base, 0.6) }
+        }
+        ButtonKind::Secondary => {
+            if enabled { p.text_primary } else { p.status_stopped }
+        }
+        ButtonKind::Ghost => {
+            if enabled { p.text_muted } else { p.status_stopped }
+        }
+        ButtonKind::Danger => {
+            if enabled {
+                p.status_error
+            } else {
+                theme::with_alpha(p.status_error, 0.5)
+            }
+        }
+    }
+}
+
 pub fn action_button<'a>(
-    icon: &str,
+    icon: &'static str,
     label: &str,
     kind: ButtonKind,
     message: Option<Message>,
 ) -> Element<'a, Message> {
-    let content = if icon.is_empty() {
-        text(label).size(12)
+    let content: Element<'a, Message> = if icon.is_empty() {
+        text(label).size(13).into()
     } else {
-        text(locale::icon_label(icon, label)).size(12)
+        hrow(
+            8,
+            vec![
+                icons::icon(icon, 17.0, button_icon_color(kind, message.is_some())),
+                text(label).size(13).into(),
+            ],
+        )
+        .into()
     };
     let b = button(content)
-        .padding([8, 12])
+        .padding([10, 15])
         .style(button_style(kind));
     if let Some(message) = message {
         b.on_press(message).into()
@@ -309,12 +342,12 @@ pub fn action_button<'a>(
 }
 
 pub fn icon_button<'a>(
-    icon: &str,
+    icon: &'static str,
     kind: ButtonKind,
     message: Option<Message>,
 ) -> Element<'a, Message> {
-    let b = button(text(icon).size(14))
-        .padding([7, 9])
+    let b = button(icons::icon(icon, 20.0, button_icon_color(kind, message.is_some())))
+        .padding([9, 11])
         .style(button_style(kind));
     if let Some(message) = message {
         b.on_press(message).into()
@@ -323,12 +356,91 @@ pub fn icon_button<'a>(
     }
 }
 
-pub fn tab_button<'a>(label: &str, active: bool, message: Message) -> Element<'a, Message> {
-    button(text(label).size(12))
-        .padding([7, 12])
-        .style(theme::nav_button(active))
+/// An icon followed by a label, used inside custom styled buttons and tabs.
+pub fn icon_text<'a>(
+    icon: &'static str,
+    label: &str,
+    icon_color: Color,
+    font_size: f32,
+) -> Element<'a, Message> {
+    hrow(
+        7,
+        vec![
+            icons::icon(icon, font_size + 3.0, icon_color),
+            text(label).size(font_size).into(),
+        ],
+    )
+    .into()
+}
+
+// ---------------------------------------------------------------------------
+// Checkbox
+// ---------------------------------------------------------------------------
+
+const CHECKBOX_SIZE: f32 = 22.0;
+
+/// A bare, comfortably sized checkbox. Clicking anywhere on the control
+/// triggers `message`.
+fn check_mark<'a>(checked: bool, color: Color) -> Element<'a, Message> {
+    if checked {
+        icons::icon(icons::CHECK, 15.0, color)
+    } else {
+        Space::with_width(Length::Fixed(0.0)).into()
+    }
+}
+
+pub fn checkbox<'a>(checked: bool, message: Message) -> Element<'a, Message> {
+    let p = palette();
+    let boxed = container(check_mark(checked, p.bg_primary))
+        .width(Length::Fixed(CHECKBOX_SIZE))
+        .height(Length::Fixed(CHECKBOX_SIZE))
+        .center_x(Length::Fixed(CHECKBOX_SIZE))
+        .center_y(Length::Fixed(CHECKBOX_SIZE))
+        .style(move |_| container::Style {
+            background: Some(if checked { p.accent_cyan } else { p.bg_primary }.into()),
+            border: iced::Border {
+                color: if checked { p.accent_cyan } else { p.text_muted },
+                width: 1.5,
+                radius: 6.0.into(),
+            },
+            ..Default::default()
+        });
+    button(boxed)
+        .padding(3)
+        .style(theme::ghost_button)
         .on_press(message)
         .into()
+}
+
+/// A checkbox with an inline label. The whole row is the click target and
+/// highlights when checked, matching the larger control scale used across
+/// the app.
+pub fn checkbox_labeled<'a>(label: &str, checked: bool, message: Message) -> Element<'a, Message> {
+    let p = palette();
+    let boxed = container(check_mark(checked, p.bg_primary))
+        .width(Length::Fixed(CHECKBOX_SIZE))
+        .height(Length::Fixed(CHECKBOX_SIZE))
+        .center_x(Length::Fixed(CHECKBOX_SIZE))
+        .center_y(Length::Fixed(CHECKBOX_SIZE))
+        .style(move |_| container::Style {
+            background: Some(if checked { p.accent_cyan } else { p.bg_primary }.into()),
+            border: iced::Border {
+                color: if checked { p.accent_cyan } else { p.text_muted },
+                width: 1.5,
+                radius: 6.0.into(),
+            },
+            ..Default::default()
+        });
+    button(
+        hrow(9, vec![
+            boxed.into(),
+            text(label).size(13).color(if checked { p.text_primary } else { p.text_muted }).into(),
+        ]),
+    )
+    .padding([7, 10])
+    .style(theme::nav_button(checked))
+    .on_press(message)
+    .into()
 }
 
 // ---------------------------------------------------------------------------
@@ -337,7 +449,7 @@ pub fn tab_button<'a>(label: &str, active: bool, message: Message) -> Element<'a
 
 pub fn field<'a>(label: &str, input: TextInput<'a, Message>) -> Element<'a, Message> {
     column![
-        text(label).size(10).color(palette().text_muted),
+        text(label).size(12).color(palette().text_muted),
         input.style(theme::dark_input),
     ]
     .spacing(4)
@@ -346,7 +458,7 @@ pub fn field<'a>(label: &str, input: TextInput<'a, Message>) -> Element<'a, Mess
 }
 
 pub fn toggle_chip<'a>(label: &str, active: bool, message: Message) -> Element<'a, Message> {
-    tab_button(label, active, message)
+    checkbox_labeled(label, active, message)
 }
 
 // ---------------------------------------------------------------------------
@@ -354,7 +466,7 @@ pub fn toggle_chip<'a>(label: &str, active: bool, message: Message) -> Element<'
 // ---------------------------------------------------------------------------
 
 pub fn stat_tile<'a>(
-    icon: &str,
+    icon: &'static str,
     label: &str,
     value: impl Into<String>,
     detail: impl Into<String>,
@@ -369,11 +481,11 @@ pub fn stat_tile<'a>(
                 8,
                 vec![
                     icon_badge(icon, accent),
-                    text(label).size(10).color(p.text_muted).into(),
+                    text(label).size(12).color(p.text_muted).into(),
                 ],
             ),
-            text(value).size(22).color(accent),
-            text(detail).size(10).color(p.text_muted),
+            text(value).size(24).color(accent),
+            text(detail).size(12).color(p.text_muted),
         ]
         .spacing(6),
     )
@@ -395,9 +507,9 @@ pub fn meter<'a>(
             hrow(
                 8,
                 vec![
-                    text(label).size(10).color(p.text_muted).into(),
+                    text(label).size(12).color(p.text_muted).into(),
                     spacer(),
-                    text(value.into()).size(11).color(p.text_primary).into(),
+                    text(value.into()).size(13).color(p.text_primary).into(),
                 ],
             ),
             progress_bar(ratio, color),

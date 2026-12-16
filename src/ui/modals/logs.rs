@@ -79,17 +79,17 @@ pub fn view<'a>(state: &'a LogsState) -> Element<'a, Message> {
                     crate::locale::translate("Logs"),
                     state.container_name
                 ))
-                .size(16)
+                .size(17)
                 .color(p.text_primary),
                 hrow(
                     5,
                     vec![
                         status_dot,
                         iced::widget::text(format!("{} — {}", state.lines.len(), crate::locale::translate("lines buffered")))
-                            .size(10)
+                            .size(12)
                             .color(p.text_muted)
                             .into(),
-                        text(status_text).size(10).color(p.text_muted).into(),
+                        text(status_text).size(12).color(p.text_muted).into(),
                     ],
                 ),
             ]
@@ -112,7 +112,7 @@ pub fn view<'a>(state: &'a LogsState) -> Element<'a, Message> {
     let mut tails = vec![];
     for option in LogTail::ALL {
         tails.push(
-            button(text(option.label()).size(12))
+            button(text(option.label()).size(13))
                 .padding([7, 11])
                 .style(theme::nav_button(option == state.tail))
                 .on_press(Message::LogTailChanged(option))
@@ -128,10 +128,10 @@ pub fn view<'a>(state: &'a LogsState) -> Element<'a, Message> {
     let controls = hrow(
         8,
         vec![
-            text("TAIL").size(9).color(p.text_muted).into(),
+            text("TAIL").size(11).color(p.text_muted).into(),
             hrow(4, tails).into(),
             Space::with_width(Length::Fixed(14.0)).into(),
-            text("STREAM").size(9).color(p.text_muted).into(),
+            text("STREAM").size(11).color(p.text_muted).into(),
             hrow(4, filters).into(),
             components::spacer(),
             crate::locale::text_input("Search logs…", &state.search)
@@ -206,7 +206,7 @@ fn line_element<'a>(line: &'a LogLine, query: &str) -> Element<'a, Message> {
     if let Some(timestamp) = &line.timestamp {
         spans.push(
             Span::new(timestamp.as_str())
-                .size(11)
+                .size(13)
                 .font(Font::MONOSPACE)
                 .color(theme::palette().text_muted),
         );
@@ -220,7 +220,7 @@ fn line_element<'a>(line: &'a LogLine, query: &str) -> Element<'a, Message> {
     };
     spans.push(
         Span::new(format!("{} ", line.source.label()))
-            .size(10)
+            .size(12)
             .font(Font::MONOSPACE)
             .color(source_color),
     );
@@ -240,7 +240,7 @@ fn line_element<'a>(line: &'a LogLine, query: &str) -> Element<'a, Message> {
     }
 
     rich_text(spans)
-        .size(12)
+        .size(13)
         .font(Font::MONOSPACE)
         .width(Length::Fill)
         .into()
@@ -270,7 +270,7 @@ fn push_text<'a>(
     };
 
     if query.is_empty() {
-        spans.push(Span::new(text).font(font).size(12).color(color));
+        spans.push(Span::new(text).font(font).size(13).color(color));
         return;
     }
 
@@ -286,7 +286,7 @@ fn push_text<'a>(
             spans.push(
                 Span::new(&text[cursor..start])
                     .font(font)
-                    .size(12)
+                    .size(13)
                     .color(color),
             );
         }
@@ -294,7 +294,7 @@ fn push_text<'a>(
         spans.push(
             Span::new(&text[start..end])
                 .font(font)
-                .size(12)
+                .size(13)
                 .color(theme::palette().bg_primary)
                 .background(Color::from_rgb(0.98, 0.75, 0.14)),
         );
@@ -306,7 +306,7 @@ fn push_text<'a>(
         spans.push(
             Span::new(&text[cursor..])
                 .font(font)
-                .size(12)
+                .size(13)
                 .color(color),
         );
     }

@@ -115,9 +115,9 @@ pub fn view<'a>(state: &'a BackupState) -> Element<'a, Message> {
         vec![
             components::icon_badge(icons::BACKUP, p.accent_cyan),
             column![
-                text("Backup & restore").size(18).color(p.text_primary),
+                text("Backup & restore").size(19).color(p.text_primary),
                 text(format!("Container \"{}\"", state.container_name))
-                    .size(10)
+                    .size(12)
                     .color(p.text_muted),
             ]
             .spacing(2)
@@ -139,7 +139,7 @@ pub fn view<'a>(state: &'a BackupState) -> Element<'a, Message> {
     let modes = hrow(5, modes);
 
     let mut backup_section = column![
-        text("CREATE BACKUP").size(9).color(p.text_muted),
+        text("CREATE BACKUP").size(11).color(p.text_muted),
         modes,
         muted(state.mode.description()),
         hrow(
@@ -158,7 +158,7 @@ pub fn view<'a>(state: &'a BackupState) -> Element<'a, Message> {
             ],
         ),
         column![
-            text("DESTINATION DIRECTORY").size(9).color(p.text_muted),
+            text("DESTINATION DIRECTORY").size(11).color(p.text_muted),
             crate::locale::text_input("/path/to/backup", &state.destination)
                 .on_input(Message::BackupDestinationChanged)
                 .padding(8)
@@ -178,7 +178,7 @@ pub fn view<'a>(state: &'a BackupState) -> Element<'a, Message> {
         for warning in &report.warnings {
             backup_section = backup_section.push(
                 text(warning.clone())
-                    .size(10)
+                    .size(12)
                     .color(theme::palette().status_warning),
             );
         }
@@ -197,7 +197,7 @@ pub fn view<'a>(state: &'a BackupState) -> Element<'a, Message> {
                         7,
                         vec![
                             components::spinner(components::anim_phase(), 11.0, p.status_warning),
-                            text("Creating backup…").size(12).color(p.status_warning).into(),
+                            text("Creating backup…").size(13).color(p.status_warning).into(),
                         ],
                     )
                     .into()
@@ -223,7 +223,7 @@ pub fn view<'a>(state: &'a BackupState) -> Element<'a, Message> {
                 .map(|name| name.to_string_lossy().to_string())
                 .unwrap_or_else(|| archive.display().to_string());
             recent.push(
-                button(text(truncate(&label, 42)).size(11))
+                button(text(truncate(&label, 42)).size(13))
                     .padding([7, 11])
                     .style(theme::secondary_button)
                     .on_press(Message::RestorePathChanged(archive.display().to_string()))
@@ -234,7 +234,7 @@ pub fn view<'a>(state: &'a BackupState) -> Element<'a, Message> {
     let recent = hrow(5, recent);
 
     let mut restore_section = column![
-        text("RESTORE").size(9).color(p.text_muted),
+        text("RESTORE").size(11).color(p.text_muted),
         muted("Select or type the path of a .dockforge.tar.gz archive. The image is imported and a new container is created from the saved configuration."),
         crate::locale::text_input("/path/to/backup.dockforge.tar.gz", &state.restore_path)
             .on_input(Message::RestorePathChanged)
@@ -272,7 +272,7 @@ pub fn view<'a>(state: &'a BackupState) -> Element<'a, Message> {
                         7,
                         vec![
                             components::spinner(components::anim_phase(), 11.0, p.status_warning),
-                            text("Restoring…").size(12).color(p.status_warning).into(),
+                            text("Restoring…").size(13).color(p.status_warning).into(),
                         ],
                     )
                     .into()

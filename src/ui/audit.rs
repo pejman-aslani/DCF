@@ -56,14 +56,14 @@ pub fn view<'a>(state: &'a AuditState, containers: &'a [ContainerInfo]) -> Eleme
                 7,
                 vec![
                     components::spinner(components::anim_phase(), 11.0, p.accent_cyan),
-                    text("Loading Docker container diff…").size(10).color(p.accent_cyan).into(),
+                    text("Loading Docker container diff…").size(12).color(p.accent_cyan).into(),
                 ],
             ),
         );
     } else if state.diff_name.is_empty() {
         diffs = diffs.push(
             text("Choose a container below to inspect added, changed, and deleted paths.")
-                .size(10)
+                .size(12)
                 .color(p.text_muted),
         );
     } else if state.changes.is_empty() {
@@ -73,7 +73,7 @@ pub fn view<'a>(state: &'a AuditState, containers: &'a [ContainerInfo]) -> Eleme
                 locale::translate("No filesystem changes found for"),
                 state.diff_name
             ))
-            .size(10)
+            .size(12)
             .color(p.text_muted),
         );
     }
@@ -83,7 +83,7 @@ pub fn view<'a>(state: &'a AuditState, containers: &'a [ContainerInfo]) -> Eleme
             vec![
                 change_badge(&change.kind),
                 iced::widget::text(&change.path)
-                    .size(10)
+                    .size(12)
                     .font(iced::Font::MONOSPACE)
                     .color(p.text_primary)
                     .into(),
@@ -100,7 +100,7 @@ pub fn view<'a>(state: &'a AuditState, containers: &'a [ContainerInfo]) -> Eleme
     if containers.is_empty() {
         targets = targets.push(
             text("No containers available on this host.")
-                .size(10)
+                .size(12)
                 .color(p.text_muted),
         );
     }
@@ -109,8 +109,8 @@ pub fn view<'a>(state: &'a AuditState, containers: &'a [ContainerInfo]) -> Eleme
             8,
             vec![
                 column![
-                    text(&c.name).size(11).color(p.text_primary),
-                    text(&c.image).size(9).color(p.text_muted),
+                    text(&c.name).size(13).color(p.text_primary),
+                    text(&c.image).size(11).color(p.text_muted),
                 ]
                 .spacing(2)
                 .width(Length::Fill)
@@ -140,14 +140,14 @@ pub fn view<'a>(state: &'a AuditState, containers: &'a [ContainerInfo]) -> Eleme
                 7,
                 vec![
                     components::spinner(components::anim_phase(), 11.0, p.accent_cyan),
-                    text("Loading audit history…").size(10).color(p.accent_cyan).into(),
+                    text("Loading audit history…").size(12).color(p.accent_cyan).into(),
                 ],
             ),
         );
     } else if state.entries.is_empty() {
         history = history.push(
             text("No changes recorded yet. DockForge records lifecycle events and configuration changes while connected.")
-                .size(10)
+                .size(12)
                 .color(p.text_muted),
         );
     }
@@ -161,17 +161,17 @@ pub fn view<'a>(state: &'a AuditState, containers: &'a [ContainerInfo]) -> Eleme
                             hrow(
                                 6,
                                 vec![
-                                    text(&entry.container_name).size(11).color(p.text_primary).into(),
+                                    text(&entry.container_name).size(13).color(p.text_primary).into(),
                                     category_badge(&entry.category),
                                 ],
                             ),
-                            text(&entry.summary).size(10).color(p.text_muted),
+                            text(&entry.summary).size(12).color(p.text_muted),
                         ]
                         .spacing(3)
                         .width(Length::Fill)
                         .into(),
                         iced::widget::text(&entry.timestamp)
-                            .size(9)
+                            .size(11)
                             .color(p.text_muted)
                             .into(),
                     ],

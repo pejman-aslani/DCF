@@ -159,13 +159,6 @@ pub fn text<'a>(value:impl ToString)->iced::widget::Text<'a>{
 
 pub fn font_for_current()->iced::Font { if current()==Language::Persian { iced::Font::with_name("Noto Sans Arabic") } else { iced::Font::DEFAULT } }
 
-/// Joins a glyph and a translated label so the icon always sits on the
-/// leading edge of the text direction.
-pub fn icon_label(icon:&str,label:&str)->String{
-    let label=translate(label);
-    if is_rtl(){format!("{label}  {icon}")}else{format!("{icon}  {label}")}
-}
-
 pub fn text_input<'a, Message:Clone>(placeholder:&str,value:&str)->iced::widget::TextInput<'a,Message>{
     let translated=translate(placeholder);
     let input=iced::widget::text_input(&translated,value).font(font_for_current());

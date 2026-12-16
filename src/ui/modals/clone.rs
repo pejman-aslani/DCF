@@ -80,12 +80,12 @@ pub fn view<'a>(state: &'a CloneState) -> Element<'a, Message> {
         vec![
             components::icon_badge(icons::CLONE, p.accent_cyan),
             column![
-                text("Clone container").size(17).color(p.text_primary),
+                text("Clone container").size(18).color(p.text_primary),
                 text(format!(
                     "Create a copy of \"{}\" with its configuration, ports and mounts.",
                     state.source_name
                 ))
-                .size(10)
+                .size(12)
                 .color(p.text_muted),
             ]
             .spacing(3)
@@ -106,7 +106,7 @@ pub fn view<'a>(state: &'a CloneState) -> Element<'a, Message> {
                         vec![
                             components::spinner(components::anim_phase(), 14.0, p.accent_cyan),
                             text("Reading container configuration…")
-                                .size(11)
+                                .size(13)
                                 .color(p.accent_cyan)
                                 .into(),
                         ],
@@ -202,7 +202,7 @@ pub fn view<'a>(state: &'a CloneState) -> Element<'a, Message> {
 
     body = body.push(
         column![
-            text("MODE").size(9).color(p.text_muted),
+            text("MODE").size(11).color(p.text_muted),
             hrow(
                 8,
                 vec![
@@ -248,18 +248,18 @@ pub fn view<'a>(state: &'a CloneState) -> Element<'a, Message> {
                 8,
                 vec![
                     text(format!("{} {}", crate::locale::translate("container"), port.container_port))
-                        .size(10)
+                        .size(12)
                         .color(p.text_primary)
                         .width(Length::Fixed(150.0))
                         .into(),
-                    text("host port").size(9).color(p.text_muted).into(),
+                    text("host port").size(11).color(p.text_muted).into(),
                     crate::locale::text_input("auto", &port.host_port)
                         .on_input(move |value| Message::ClonePortChanged { index, value })
                         .padding(6)
                         .width(Length::Fixed(100.0))
                         .style(theme::dark_input)
                         .into(),
-                    text(current).size(9).color(p.text_muted).into(),
+                    text(current).size(11).color(p.text_muted).into(),
                 ],
             ));
         }
