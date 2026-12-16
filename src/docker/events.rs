@@ -45,7 +45,9 @@ pub enum EngineEvent {
 
 /// Long-lived Docker `/events` subscription that reconnects with exponential
 /// backoff (2s, 4s, 8s, 16s, capped at 30s) whenever the stream breaks.
-pub fn stream(docker: Docker) -> impl Stream<Item = EngineEvent> + Send + 'static {
+/// When `auto_reconnect` is false the stream reports the failure and ends
+/// instead of retrying, honouring the host profile preference.
+pub fn stream(docker: Docker, auto_reconnect: bool) -> impl Stream<Item = EngineEvent> + Send + 'static {
     iced::stream::channel(64, move |mut output: mpsc::Sender<EngineEvent>| async move {
         // Number of consecutive failed (re)connection attempts. Reset to a
         // single failure once the stream delivers events again.
@@ -53,6 +55,14 @@ pub fn stream(docker: Docker) -> impl Stream<Item = EngineEvent> + Send + 'stati
 
         loop {
             if failures > 0 {
+                if !auto_reconnect {
+                    let _ = output
+                        .send(EngineEvent::Status(EventStreamState::Failed(
+                            "Connection lost. Automatic reconnect is disabled for this host.".to_string(),
+                        )))
+                        .await;
+                    return;
+                }
                 let attempt = failures.min(6);
                 let delay_secs = backoff_secs(attempt);
                 let _ = output

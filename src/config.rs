@@ -7,11 +7,10 @@ use uuid::Uuid;
 
 #[derive(Debug,Clone,Copy,Serialize,Deserialize,PartialEq,Eq,Default)]
 pub enum Language { #[default] English, Persian, Georgian }
-impl Language { pub fn next(self)->Self { match self {Self::English=>Self::Persian,Self::Persian=>Self::Georgian,Self::Georgian=>Self::English} } }
 
 #[derive(Debug,Clone,Copy,Serialize,Deserialize,PartialEq,Eq,Default)]
 pub enum ThemeVariant { #[default] DarkSlate, Nord, TokyoNight, HighContrastLight }
-impl ThemeVariant { pub fn next(self)->Self {match self{Self::DarkSlate=>Self::Nord,Self::Nord=>Self::TokyoNight,Self::TokyoNight=>Self::HighContrastLight,Self::HighContrastLight=>Self::DarkSlate}} pub fn label(self)->&'static str{match self{Self::DarkSlate=>"Dark Slate",Self::Nord=>"Nord",Self::TokyoNight=>"Tokyo Night",Self::HighContrastLight=>"High Contrast Light"}} }
+impl ThemeVariant { pub fn label(self)->&'static str{match self{Self::DarkSlate=>"Dark Slate",Self::Nord=>"Nord",Self::TokyoNight=>"Tokyo Night",Self::HighContrastLight=>"High Contrast Light"}} }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub enum DockerEndpoint {
