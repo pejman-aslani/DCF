@@ -26,7 +26,7 @@ use crate::ui::modals::detail::{
     DetailState, DetailTab, ExecLineKind, TERMINAL_SCROLL_ID,
 };
 use crate::ui::modals::logs::{LogsState, SCROLL_ID};
-use crate::ui::projects::ProjectsState;
+use crate::ui::projects::{ProjectsState, SourceEditorState};
 use crate::ui::networks::NetworksState;
 use crate::ui::volumes::VolumesState;
 use crate::ui::{dashboard, sidebar, ConnectionState, NavSection};
@@ -111,13 +111,16 @@ pub struct DockForgeApp {
     audit_snapshots: HashMap<String,ContainerSnapshot>,
     devtools: DevToolsState,
     selected_containers: HashSet<String>,
+    bulk_container_group: String,
     container_import_path: String,
     container_import_open: bool,
     container_notice: Option<String>,
+    settings_backup_dir: String,
+    settings_notice: Option<String>,
 }
 
 #[derive(Clone)]
-struct ProjectBuildRequest { path: PathBuf, dockerfile: String, tag: String, args: HashMap<String,String>, name: String, replace_id: Option<String> }
+struct ProjectBuildRequest { path: PathBuf, dockerfile: String, tag: String, args: HashMap<String,String>, args_text: String, name: String, replace_id: Option<String> }
 #[derive(Clone)]
 struct WatchTarget { id:String, path:PathBuf }
 
@@ -285,9 +288,14 @@ pub enum Message {
     ProjectVolumesChanged(String), ProjectEnvChanged(String), ProjectWatchToggled,
     DetectProject, BuildProject, ProjectBuildEvent(BuildEvent), ProjectCreated(Result<String,String>),
     RebuildProgram(String), ProgramSpecLoaded(Result<projects::ProgramSpec,String>), ProjectRebuilt(Result<String,String>),
+    OpenSourceEditor { id:String, name:String }, CloseSourceEditor,
+    SourcePathChanged(String), SourceDockerfileChanged(String), SourceImageChanged(String), SourceBuildArgsChanged(String),
+    SaveSourceBinding, ClearSourceBinding, UpgradeContainer(String),
     WatchTick, WatchFingerprintLoaded { id:String, result:Result<u64,String> },
     HostMonitorTick, HostMonitorLoaded(Result<crate::host_monitor::HostMetrics,String>), AnimationTick,
-    CycleLanguage, CycleTheme,
+    SetLanguage(crate::config::Language), SetTheme(crate::config::ThemeVariant),
+    SettingsBackupDirChanged(String), SaveSettingsBackupDir,
+    ToggleHostAutoReconnect(String), RemoveHost(String),
     FontLoaded(Result<(),iced::font::Error>),
     RefreshAudit, AuditLoaded(Result<Vec<AuditEntry>,String>), AuditSnapshotsLoaded(Vec<(String,String,ContainerSnapshot)>),
     InspectContainerDiff { id:String, name:String }, ContainerDiffLoaded { name:String, result:Result<Vec<FileChange>,String> },
@@ -295,7 +303,7 @@ pub enum Message {
     DevProjectDirChanged(String), EnvTextChanged(String), EnvFilePathChanged(String), EnvProfileNameChanged(String), ToggleEnvMask,
     SaveEnvProfile, LoadEnvProfile(String), ImportEnvFile, EnvImported(Result<String,String>), ExportEnvFile, EnvExported(Result<String,String>),
     ComposeAction(ComposeAction), ComposeFinished(Result<String,String>), RefreshDiskUsage, DiskUsageLoaded(Result<String,String>), PruneDockerDisk, DiskPruneFinished(Result<String,String>), SuggestServicePort, OpenServiceInBrowser,
-    ContainerGroupChanged { id:String, value:String }, SaveContainerGroup(String),
+    ContainerGroupChanged { id:String, value:String }, SaveContainerGroup(String), BulkContainerGroupChanged(String), BulkAssignContainerGroup,
 }
 
 impl DockForgeApp {
@@ -304,6 +312,11 @@ impl DockForgeApp {
         crate::locale::set_language(config.language);
         theme::set_variant(config.theme);
         let active = config.active_host().cloned();
+        let settings_backup_dir = config
+            .backup_dir
+            .clone()
+            .filter(|value| !value.trim().is_empty())
+            .unwrap_or_else(|| backup::default_backup_dir().display().to_string());
         let app = Self {
             config,
             conn_state: ConnectionState::Connecting,
@@ -341,9 +354,12 @@ impl DockForgeApp {
             audit_snapshots: HashMap::new(),
             devtools:DevToolsState::default(),
             selected_containers:HashSet::new(),
+            bulk_container_group:String::new(),
             container_import_path:String::new(),
             container_import_open:false,
             container_notice:None,
+            settings_backup_dir,
+            settings_notice:None,
         };
         let connect = match active {
             Some(host) => connect_task(host),
@@ -400,11 +416,12 @@ impl DockForgeApp {
         };
 
         let host_id = self.config.active_host_id.clone();
+        let auto_reconnect = self.config.active_host().is_some_and(|host| host.auto_reconnect);
         let docker = connection.docker.clone();
 
         subscriptions.push(Subscription::run_with_id(
-            ("events", host_id.clone()),
-            events::stream(docker.clone()),
+            ("events", host_id.clone(), auto_reconnect),
+            events::stream(docker.clone(), auto_reconnect),
         )
         .map(Message::EngineEvent));
 
@@ -500,8 +517,25 @@ impl DockForgeApp {
             Message::WatchFingerprintLoaded{id,result}=>{if self.watch_target.as_ref().map(|target|target.id.as_str())!=Some(id.as_str()){return Task::none()}match result{Ok(fingerprint)=>{let changed=self.watch_fingerprint.is_some_and(|previous|previous!=fingerprint);self.watch_fingerprint=Some(fingerprint);if changed&&!self.projects.building{if let Some(target)=self.watch_target.as_ref(){self.projects.path=target.path.to_string_lossy().into_owned();self.projects.rebuild_id=Some(id);self.projects.notice=Some("Source files changed; rebuilding the watched PROGRAM container…".into());return self.update(Message::BuildProject)}}},Err(error)=>self.projects.error=Some(format!("Watch mode: {error}"))}Task::none()}
             Message::HostMonitorTick => Task::perform(async { tokio::task::spawn_blocking(crate::host_monitor::sample).await.map_err(|e|e.to_string()) }, Message::HostMonitorLoaded),
             Message::AnimationTick=>{crate::ui::components::tick_anim();Task::none()}
-            Message::CycleLanguage=>{self.config.language=self.config.language.next();crate::locale::set_language(self.config.language);let _=self.config.save();Task::none()}
-            Message::CycleTheme=>{self.config.theme=self.config.theme.next();theme::set_variant(self.config.theme);let _=self.config.save();Task::none()}
+            Message::SetLanguage(language)=>{self.config.language=language;crate::locale::set_language(language);self.settings_notice=Some("Language preference saved.".into());let _=self.config.save();Task::none()}
+            Message::SetTheme(variant)=>{self.config.theme=variant;theme::set_variant(variant);self.settings_notice=Some("Appearance theme saved.".into());let _=self.config.save();Task::none()}
+            Message::SettingsBackupDirChanged(value)=>{self.settings_backup_dir=value;self.settings_notice=None;Task::none()}
+            Message::SaveSettingsBackupDir=>{
+                let trimmed=self.settings_backup_dir.trim().to_string();
+                if trimmed.is_empty(){self.config.backup_dir=None;self.settings_backup_dir=backup::default_backup_dir().display().to_string();self.settings_notice=Some("Using the default backup directory.".into());}
+                else{self.config.backup_dir=Some(trimmed);self.settings_notice=Some("Backup directory saved.".into());}
+                let _=self.config.save();Task::none()
+            }
+            Message::ToggleHostAutoReconnect(id)=>{
+                if let Some(host)=self.config.hosts.iter_mut().find(|host|host.id==id){host.auto_reconnect=!host.auto_reconnect;}
+                let _=self.config.save();Task::none()
+            }
+            Message::RemoveHost(id)=>{
+                if self.config.hosts.len()<=1||self.config.active_host_id==id{self.settings_notice=Some("The active host cannot be removed.".into());return Task::none();}
+                self.config.hosts.retain(|host|host.id!=id);
+                self.settings_notice=Some("Host removed.".into());
+                let _=self.config.save();Task::none()
+            }
             Message::ContainerSortChanged(sort)=>{self.container_sort=sort;Task::none()}
             Message::ContainerGroupingToggled=>{self.group_containers=!self.group_containers;Task::none()}
             Message::FontLoaded(_)=>Task::none(),
@@ -623,7 +657,15 @@ impl DockForgeApp {
             Message::ContainersLoaded(Ok(containers)) => {
                 let snapshot_targets=containers.iter().map(|c|(c.id.clone(),c.name.clone())).collect::<Vec<_>>();
                 let mut containers=containers;
-                for item in &mut containers { item.group=self.config.container_groups.get(&format!("{}:{}",self.config.active_host_id,item.id)).cloned().or_else(||item.group.clone()); }
+                for item in &mut containers {
+                    item.group=self.config.container_groups.get(&format!("{}:{}",self.config.active_host_id,item.id)).cloned().or_else(||item.group.clone());
+                    if let Some(binding)=self.config.source_bindings.get(&format!("{}:{}",self.config.active_host_id,item.name)) {
+                        item.source_path=Some(binding.path.clone());
+                        item.source_dockerfile=Some(binding.dockerfile.clone());
+                        item.source_build_args=Some(binding.build_args.clone());
+                        item.source_image=Some(binding.image.clone());
+                    }
+                }
                 let keep: std::collections::HashSet<String> =
                     containers.iter().map(|c| c.id.clone()).collect();
                 self.stats.retain(|id, _| keep.contains(id));
@@ -635,6 +677,8 @@ impl DockForgeApp {
             }
             Message::ContainerGroupChanged { id, value } => { if let Some(item)=self.containers.iter_mut().find(|c|c.id==id) { item.group=if value.trim().is_empty(){None}else{Some(value)}; } Task::none() }
             Message::SaveContainerGroup(id) => { let key=format!("{}:{}",self.config.active_host_id,id); if let Some(group)=self.containers.iter().find(|c|c.id==id).and_then(|c|c.group.clone()) { self.config.container_groups.insert(key,group); } else { self.config.container_groups.remove(&key); } let _=self.config.save(); Task::none() }
+            Message::BulkContainerGroupChanged(value)=>{self.bulk_container_group=value;Task::none()}
+            Message::BulkAssignContainerGroup => { let group=self.bulk_container_group.trim().to_string(); let ids=self.selected_containers.iter().cloned().collect::<Vec<_>>(); for id in &ids { if let Some(item)=self.containers.iter_mut().find(|c|c.id==*id) { item.group=if group.is_empty(){None}else{Some(group.clone())}; } let key=format!("{}:{}",self.config.active_host_id,id); if group.is_empty(){self.config.container_groups.remove(&key);}else{self.config.container_groups.insert(key,group.clone());} } let _=self.config.save(); self.container_notice=Some(if group.is_empty(){format!("Cleared group for {} container(s).",ids.len())}else{format!("Assigned {} container(s) to group ‘{}’.",ids.len(),group)}); self.bulk_container_group.clear(); Task::none() }
             Message::ContainersLoaded(Err(err)) => {
                 self.containers_loading = false;
                 self.containers_error = Some(err);
@@ -665,7 +709,7 @@ impl DockForgeApp {
             Message::ContainerSelectionToggled(id)=>{if !self.selected_containers.remove(&id){self.selected_containers.insert(id);}Task::none()}
             Message::SelectVisibleContainers(ids)=>{if ids.iter().all(|id|self.selected_containers.contains(id)){for id in ids{self.selected_containers.remove(&id);}}else{self.selected_containers.extend(ids);}Task::none()}
             Message::BulkContainerAction(op)=>{let ids:Vec<_>=self.selected_containers.iter().cloned().collect();if ids.is_empty(){self.container_notice=Some("Select one or more containers first.".into());return Task::none()}Task::batch(ids.into_iter().map(|id|self.update(Message::ContainerAction{id,op})))}
-            Message::BulkExportContainers=>{let Some(docker)=self.docker()else{return Task::none()};let ids:Vec<_>=self.selected_containers.iter().cloned().collect();if ids.is_empty(){self.container_notice=Some("Select one or more containers to export.".into());return Task::none()}let destination=backup::default_backup_dir();Task::perform(async move{tokio::fs::create_dir_all(&destination).await.map_err(|e|format!("Could not create export folder: {e}"))?;let mut paths=Vec::new();for id in ids{let report=backup::full_backup(&docker,&id,true,&destination).await?;paths.push(report.path.display().to_string());}Ok(format!("Exported {} container archive(s): {}",paths.len(),paths.join(", ")))},Message::BulkContainersExported)}
+            Message::BulkExportContainers=>{let Some(docker)=self.docker()else{return Task::none()};let ids:Vec<_>=self.selected_containers.iter().cloned().collect();if ids.is_empty(){self.container_notice=Some("Select one or more containers to export.".into());return Task::none()}let destination=self.backup_directory();Task::perform(async move{tokio::fs::create_dir_all(&destination).await.map_err(|e|format!("Could not create export folder: {e}"))?;let mut paths=Vec::new();for id in ids{let report=backup::full_backup(&docker,&id,true,&destination).await?;paths.push(report.path.display().to_string());}Ok(format!("Exported {} container archive(s): {}",paths.len(),paths.join(", ")))},Message::BulkContainersExported)}
             Message::BulkContainersExported(result)=>{match result{Ok(message)=>{self.container_notice=Some(message);self.op_error=None},Err(error)=>self.op_error=Some(error)}Task::none()}
             Message::ContainerImportPathChanged(path)=>{self.container_import_path=path;Task::none()}
             Message::ToggleContainerImport=>{self.container_import_open=!self.container_import_open;Task::none()}
@@ -934,7 +978,7 @@ impl DockForgeApp {
                 }
 
                 let name = state.container_name.clone();
-                Task::perform(write_log_file(name, content), Message::LogsExported)
+                Task::perform(write_log_file(name, content, self.backup_directory().join("logs")), Message::LogsExported)
             }
             Message::LogsExported(result) => {
                 if let Some(state) = &mut self.logs {
@@ -1080,7 +1124,7 @@ impl DockForgeApp {
             },
             Message::OpenBackup(id) => {
                 let name = self.container_name(&id);
-                let destination = backup::default_backup_dir().display().to_string();
+                let destination = self.backup_directory().display().to_string();
                 self.backup_modal = Some(BackupState::new(id, name, destination));
                 Task::none()
             }
@@ -1427,7 +1471,7 @@ impl DockForgeApp {
                 };
                 self.volumes.error = None;
                 self.volumes.notice = Some(format!("Archiving volume '{name}'…"));
-                let destination = backup::default_backup_dir();
+                let destination = self.backup_directory();
                 Task::perform(
                     async move {
                         volumes::backup(&docker, &name, &destination)
@@ -1847,6 +1891,171 @@ impl DockForgeApp {
                     }
                 }
             }
+            Message::OpenSourceEditor { id, name } => {
+                let existing = self
+                    .containers
+                    .iter()
+                    .find(|container| container.id == id)
+                    .and_then(|container| projects::resolve_source(container, &self.config.source_bindings, &self.config.active_host_id));
+                let default_image = projects::default_image(&name);
+                self.projects.source_editor = Some(SourceEditorState {
+                    container_id: id,
+                    container_name: name,
+                    path: existing.as_ref().map(|binding| binding.path.clone()).unwrap_or_default(),
+                    dockerfile: existing.as_ref().map(|binding| binding.dockerfile.clone()).unwrap_or_else(|| "Dockerfile".into()),
+                    image: existing
+                        .as_ref()
+                        .map(|binding| binding.image.clone())
+                        .filter(|value| !value.trim().is_empty())
+                        .unwrap_or(default_image),
+                    build_args: existing.map(|binding| binding.build_args).unwrap_or_default(),
+                });
+                self.projects.error = None;
+                self.active_section = NavSection::Projects;
+                Task::none()
+            }
+            Message::CloseSourceEditor => { self.projects.source_editor = None; Task::none() }
+            Message::SourcePathChanged(value) => {
+                if let Some(editor) = &mut self.projects.source_editor { editor.path = value; }
+                Task::none()
+            }
+            Message::SourceDockerfileChanged(value) => {
+                if let Some(editor) = &mut self.projects.source_editor { editor.dockerfile = value; }
+                Task::none()
+            }
+            Message::SourceImageChanged(value) => {
+                if let Some(editor) = &mut self.projects.source_editor { editor.image = value; }
+                Task::none()
+            }
+            Message::SourceBuildArgsChanged(value) => {
+                if let Some(editor) = &mut self.projects.source_editor { editor.build_args = value; }
+                Task::none()
+            }
+            Message::SaveSourceBinding => {
+                let Some(editor) = self.projects.source_editor.clone() else { return Task::none(); };
+                let path_text = editor.path.trim().to_string();
+                if path_text.is_empty() {
+                    self.projects.error = Some("Enter the project directory to link.".into());
+                    return Task::none();
+                }
+                let path = expand_path(&path_text);
+                if !path.is_dir() {
+                    self.projects.error = Some(format!("Project directory not found: {}", path.display()));
+                    return Task::none();
+                }
+                let (language, detected) = projects::detect_project(&path);
+                let dockerfile = if editor.dockerfile.trim().is_empty() { detected } else { editor.dockerfile.trim().to_string() };
+                if language == ProjectLanguage::Unknown && !path.join(&dockerfile).is_file() {
+                    self.projects.error = Some("No Dockerfile found in the selected project directory.".into());
+                    return Task::none();
+                }
+                if let Err(error) = projects::ensure_dockerfile(&path, &dockerfile, language) {
+                    self.projects.error = Some(error);
+                    return Task::none();
+                }
+                let image = if editor.image.trim().is_empty() {
+                    projects::default_image(&editor.container_name)
+                } else {
+                    editor.image.trim().to_string()
+                };
+                let binding = crate::config::SourceBinding {
+                    path: path_text,
+                    dockerfile,
+                    build_args: editor.build_args.trim().to_string(),
+                    image: image.clone(),
+                };
+                let key = format!("{}:{}", self.config.active_host_id, editor.container_name);
+                self.config.source_bindings.insert(key, binding.clone());
+                let _ = self.config.save();
+                if let Some(container) = self.containers.iter_mut().find(|container| container.id == editor.container_id) {
+                    container.source_path = Some(binding.path);
+                    container.source_dockerfile = Some(binding.dockerfile);
+                    container.source_build_args = Some(binding.build_args);
+                    container.source_image = Some(binding.image);
+                }
+                self.projects.error = None;
+                self.projects.notice = Some(format!("Source linked to {}. Press Upgrade to rebuild and replace the container.", editor.container_name));
+                self.projects.source_editor = None;
+                Task::none()
+            }
+            Message::ClearSourceBinding => {
+                let Some(editor) = self.projects.source_editor.clone() else { return Task::none(); };
+                let key = format!("{}:{}", self.config.active_host_id, editor.container_name);
+                self.config.source_bindings.remove(&key);
+                let _ = self.config.save();
+                self.projects.error = None;
+                self.projects.notice = Some(format!("Source link removed from {}.", editor.container_name));
+                self.projects.source_editor = None;
+                self.refresh_containers()
+            }
+            Message::UpgradeContainer(id) => {
+                if self.projects.building {
+                    self.container_notice = Some("Another source build is already running. Wait for it to finish.".into());
+                    return Task::none();
+                }
+                if self.pending_ops.contains_key(&id) {
+                    self.container_notice = Some("Wait for the current container operation to finish before upgrading.".into());
+                    return Task::none();
+                }
+                let Some(container) = self.containers.iter().find(|container| container.id == id).cloned() else {
+                    self.container_notice = Some("The selected container no longer exists.".into());
+                    return Task::none();
+                };
+                if self.docker().is_none() {
+                    self.container_notice = Some("Connect to a Docker host before upgrading.".into());
+                    return Task::none();
+                }
+                let Some(binding) = projects::resolve_source(&container, &self.config.source_bindings, &self.config.active_host_id) else {
+                    let task = self.update(Message::OpenSourceEditor { id: container.id.clone(), name: container.name.clone() });
+                    self.projects.error = Some(format!("Link a project source directory for {} before upgrading.", container.name));
+                    return task;
+                };
+                let path = expand_path(&binding.path);
+                if !path.is_dir() {
+                    let task = self.update(Message::OpenSourceEditor { id: container.id.clone(), name: container.name.clone() });
+                    self.projects.error = Some(format!("The linked project directory no longer exists: {}", path.display()));
+                    return task;
+                }
+                let (language, detected) = projects::detect_project(&path);
+                let dockerfile = if binding.dockerfile.trim().is_empty() { detected } else { binding.dockerfile.trim().to_string() };
+                if language == ProjectLanguage::Unknown && !path.join(&dockerfile).is_file() {
+                    let task = self.update(Message::OpenSourceEditor { id: container.id.clone(), name: container.name.clone() });
+                    self.projects.error = Some("No Dockerfile found in the linked project directory.".into());
+                    return task;
+                }
+                if let Err(error) = projects::ensure_dockerfile(&path, &dockerfile, language) {
+                    self.projects.error = Some(error);
+                    return Task::none();
+                }
+                let args_text = binding.build_args.trim().to_string();
+                let args = projects::parse_lines(&args_text)
+                    .into_iter()
+                    .filter_map(|line| line.split_once('=').map(|(key, value)| (key.trim().to_string(), value.trim().to_string())))
+                    .collect();
+                let tag = if binding.image.trim().is_empty() {
+                    projects::default_image(&container.name)
+                } else {
+                    binding.image.trim().to_string()
+                };
+                self.projects.language = Some(language);
+                self.projects.building = true;
+                self.projects.logs.clear();
+                self.projects.error = None;
+                self.projects.notice = None;
+                self.projects.upgrading_id = Some(container.id.clone());
+                self.projects.upgrading_name = Some(container.name.clone());
+                self.container_notice = Some(format!("Upgrading {} from source…", container.name));
+                self.project_build = Some(ProjectBuildRequest {
+                    path: path.clone(),
+                    dockerfile,
+                    tag,
+                    args,
+                    args_text,
+                    name: container.name,
+                    replace_id: Some(container.id),
+                });
+                Task::none()
+            }
             Message::ProjectPathChanged(v) => { self.projects.path=v; self.projects.error=None; Task::none() }
             Message::ProjectDockerfileChanged(v) => { self.projects.dockerfile=v; Task::none() }
             Message::ProjectNameChanged(v) => { self.projects.name=v; Task::none() }
@@ -1875,21 +2084,41 @@ impl DockForgeApp {
                 let args=projects::parse_lines(&self.projects.build_args).into_iter().filter_map(|line| line.split_once('=').map(|(k,v)|(k.trim().to_string(),v.trim().to_string()))).collect();
                 self.projects.language=Some(language); self.projects.building=true; self.projects.logs.clear(); self.projects.error=None; self.projects.notice=None;
                 let replace_id=self.projects.rebuild_id.clone();
-                self.project_build=Some(ProjectBuildRequest { path:path.clone(), dockerfile, tag:tag.clone(), args, name, replace_id });
+                let args_text=self.projects.build_args.clone();
+                self.project_build=Some(ProjectBuildRequest { path:path.clone(), dockerfile, tag:tag.clone(), args, args_text, name, replace_id });
                 let _=docker;
                 Task::none()
             }
             Message::ProjectBuildEvent(event) => match event {
                 BuildEvent::Log(line) => { self.projects.logs.push(line); if self.projects.logs.len()>500 { self.projects.logs.remove(0); } Task::none() }
-                BuildEvent::Error(err) => { self.project_build=None; self.projects.building=false; self.projects.error=Some(err); Task::none() }
+                BuildEvent::Error(err) => {
+                    self.project_build=None;
+                    self.projects.building=false;
+                    if let Some(name)=self.projects.upgrading_name.take() {
+                        self.projects.upgrading_id=None;
+                        self.container_notice=Some(format!("Upgrade of {name} failed: {err}"));
+                    }
+                    self.projects.error=Some(err);
+                    Task::none()
+                }
                 BuildEvent::Done(image) => {
                     let Some(build)=self.project_build.take() else { self.projects.building=false; return Task::none(); };
-                    let Some(docker)=self.docker() else { self.projects.building=false; self.projects.error=Some("Docker connection was lost.".into()); return Task::none(); };
+                    let Some(docker)=self.docker() else {
+                        self.projects.building=false;
+                        self.projects.upgrading_id=None;
+                        if let Some(name)=self.projects.upgrading_name.take() {
+                            self.container_notice=Some(format!("Upgrade of {name} failed: Docker connection was lost."));
+                        }
+                        self.projects.error=Some("Docker connection was lost.".into());
+                        return Task::none();
+                    };
                     if let Some(old_id)=build.replace_id {
-                        let path=build.path.display().to_string(); let dockerfile=build.dockerfile.clone(); let args=self.projects.build_args.clone();
+                        let path=build.path.display().to_string();
+                        let dockerfile=build.dockerfile.clone();
+                        let args=build.args_text.clone();
                         return Task::perform(async move { projects::recreate_program(&docker,&old_id,&image,&path,&dockerfile,&args).await },Message::ProjectRebuilt);
                     }
-                    let ports=self.projects.ports.clone(); let volumes=self.projects.volumes.clone(); let env=self.projects.env.clone(); let args=self.projects.build_args.clone(); let watch=self.projects.watch;
+                    let ports=self.projects.ports.clone(); let volumes=self.projects.volumes.clone(); let env=self.projects.env.clone(); let args=build.args_text.clone(); let watch=self.projects.watch;
                     Task::perform(async move { projects::create_program(&docker,&image,&build.name,&build.path,&build.dockerfile,&args,watch,&ports,&volumes,&env).await },Message::ProjectCreated)
                 }
             },
@@ -1898,7 +2127,33 @@ impl DockForgeApp {
                 Ok(spec) => { self.projects.path=spec.path.clone(); self.projects.dockerfile=spec.dockerfile; self.projects.build_args=spec.args; self.projects.name=spec.name; self.projects.image=if spec.image.is_empty(){format!("dockforge/program-{}:latest",&spec.id[..spec.id.len().min(12)])}else{spec.image}; self.projects.rebuild_id=Some(spec.id.clone());self.projects.watch=spec.watch;self.watch_target=if spec.watch&&!spec.path.is_empty(){Some(WatchTarget{id:spec.id,path:expand_path(&spec.path)})}else{None};self.watch_fingerprint=None; self.projects.notice=Some("Project loaded. Review settings, then press Build & Run to rebuild and replace the PROGRAM container.".into()); self.active_section=NavSection::Projects; self.projects.language=Some(projects::detect_project(&expand_path(&self.projects.path)).0); Task::none() }
                 Err(e) => { self.projects.error=Some(e); Task::none() }
             },
-            Message::ProjectCreated(result) | Message::ProjectRebuilt(result) => { self.projects.building=false; match result { Ok(id) => { self.projects.rebuild_id=None; self.projects.notice=Some(format!("PROGRAM container is running ({:.12}).",id)); self.projects.error=None;self.watch_target=if self.projects.watch{Some(WatchTarget{id:id.clone(),path:expand_path(&self.projects.path)})}else{None};self.watch_fingerprint=None;Task::batch([self.refresh_containers(),self.refresh()]) }, Err(e)=>{self.projects.error=Some(e);Task::none()} } }
+            Message::ProjectCreated(result) | Message::ProjectRebuilt(result) => {
+                self.projects.building=false;
+                let upgrading_id=self.projects.upgrading_id.take();
+                let upgrading_name=self.projects.upgrading_name.take();
+                match result {
+                    Ok(id) => {
+                        if upgrading_name.is_some() {
+                            self.container_notice=Some(format!("{} upgraded from source and is running ({:.12}).",upgrading_name.as_deref().unwrap_or("Container"),id));
+                            self.projects.notice=Some(format!("{} was rebuilt from source and replaced in place.",upgrading_name.as_deref().unwrap_or("The container")));
+                            let watched_path=upgrading_id.as_deref().and_then(|old_id|self.watch_target.as_ref().filter(|target|target.id==old_id).map(|target|target.path.clone()));
+                            if let Some(path)=watched_path { self.watch_target=Some(WatchTarget{id:id.clone(),path}); self.watch_fingerprint=None; }
+                        } else {
+                            self.projects.rebuild_id=None;
+                            self.projects.notice=Some(format!("PROGRAM container is running ({:.12}).",id));
+                            self.watch_target=if self.projects.watch{Some(WatchTarget{id:id.clone(),path:expand_path(&self.projects.path)})}else{None};
+                            self.watch_fingerprint=None;
+                        }
+                        self.projects.error=None;
+                        self.refresh()
+                    }
+                    Err(e) => {
+                        if let Some(name)=upgrading_name { self.container_notice=Some(format!("Upgrade of {name} failed: {e}")); }
+                        self.projects.error=Some(e);
+                        Task::none()
+                    }
+                }
+            }
         }
     }
 
@@ -1910,7 +2165,6 @@ impl DockForgeApp {
             self.active_section,
             self.summary.as_ref(),
         );
-
         let main_area: Element<'_, Message> = match self.active_section {
             NavSection::Dashboard => dashboard::view(
                 self.config.active_host(),
@@ -1929,6 +2183,7 @@ impl DockForgeApp {
                 &self.stats,
                 &self.pending_ops,
                 &self.selected_containers,
+                &self.bulk_container_group,
                 &self.container_import_path,
                 self.container_import_open,
                 self.container_notice.as_deref(),
@@ -1936,14 +2191,24 @@ impl DockForgeApp {
                 self.containers_error
                     .as_deref()
                     .or(self.op_error.as_deref()),
+                self.projects.upgrading_id.as_deref(),
             ),
             NavSection::Images => crate::ui::images::view(&self.images),
             NavSection::Volumes => crate::ui::volumes::view(&self.volumes),
             NavSection::Networks => crate::ui::networks::view(&self.networks, &self.containers),
-            NavSection::Projects => crate::ui::projects::view(&self.projects, &self.containers),
+            NavSection::Projects => crate::ui::projects::view(
+                &self.projects,
+                &self.containers,
+                &self.config.source_bindings,
+                &self.config.active_host_id,
+            ),
             NavSection::Audit => crate::ui::audit::view(&self.audit,&self.containers),
             NavSection::Developer => crate::ui::devtools::view(&self.devtools),
-            NavSection::Settings => crate::ui::settings::view(&self.config),
+            NavSection::Settings => crate::ui::settings::view(
+                &self.config,
+                &self.settings_backup_dir,
+                self.settings_notice.as_deref(),
+            ),
         };
 
         let main_area=container(main_area).width(Length::Fill).height(Length::Fill);
@@ -1980,6 +2245,17 @@ impl DockForgeApp {
         }
 
         element
+    }
+
+    /// Resolves the configured backup/export directory, falling back to the
+    /// platform default when unset.
+    fn backup_directory(&self) -> PathBuf {
+        self.config
+            .backup_dir
+            .as_ref()
+            .filter(|value| !value.trim().is_empty())
+            .map(|value| expand_path(value))
+            .unwrap_or_else(backup::default_backup_dir)
     }
 
     fn docker(&self) -> Option<Docker> {
@@ -2187,8 +2463,7 @@ fn expand_path(input: &str) -> PathBuf {
     PathBuf::from(trimmed)
 }
 
-async fn write_log_file(name: String, content: String) -> Result<String, String> {
-    let directory = backup::default_backup_dir().join("logs");
+async fn write_log_file(name: String, content: String, directory: PathBuf) -> Result<String, String> {
     tokio::fs::create_dir_all(&directory)
         .await
         .map_err(|e| format!("Failed to create log directory: {e}"))?;

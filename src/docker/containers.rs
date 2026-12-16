@@ -130,6 +130,11 @@ pub struct ContainerInfo {
     pub health: Health,
     pub ports: Vec<PortMapping>,
     pub is_program: bool,
+    /// Local project directory this container was built from, when known.
+    pub source_path: Option<String>,
+    pub source_dockerfile: Option<String>,
+    pub source_build_args: Option<String>,
+    pub source_image: Option<String>,
     pub group: Option<String>,
 }
 
@@ -201,6 +206,10 @@ pub async fn list(docker: &Docker) -> Result<Vec<ContainerInfo>, String> {
                 .unwrap_or_else(|| "unnamed".to_string());
             let id = summary.id.unwrap_or_default();
             let is_program = summary.labels.as_ref().and_then(|labels| labels.get("io.dockforge.kind")).map(String::as_str)==Some("PROGRAM");
+            let source_path = summary.labels.as_ref().and_then(|labels| labels.get("io.dockforge.project_path").cloned()).filter(|value| !value.trim().is_empty());
+            let source_dockerfile = summary.labels.as_ref().and_then(|labels| labels.get("io.dockforge.dockerfile_path").cloned()).filter(|value| !value.trim().is_empty());
+            let source_build_args = summary.labels.as_ref().and_then(|labels| labels.get("io.dockforge.build_args").cloned());
+            let source_image = summary.labels.as_ref().and_then(|labels| labels.get("io.dockforge.image_tag").cloned()).filter(|value| !value.trim().is_empty());
             let group = summary.labels.as_ref().and_then(|labels|labels.get("io.dockforge.group").cloned());
 
             let mut ports: Vec<PortMapping> = summary
@@ -225,6 +234,10 @@ pub async fn list(docker: &Docker) -> Result<Vec<ContainerInfo>, String> {
                 status,
                 ports,
                 is_program,
+                source_path,
+                source_dockerfile,
+                source_build_args,
+                source_image,
                 group,
             }
         })

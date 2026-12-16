@@ -77,14 +77,37 @@ impl HostProfile {
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SourceBinding {
+    pub path: String,
+    #[serde(default = "default_source_dockerfile")]
+    pub dockerfile: String,
+    #[serde(default)]
+    pub build_args: String,
+    /// Image tag to rebuild into. Empty means `dockforge/<container>:latest`.
+    #[serde(default)]
+    pub image: String,
+}
+
+fn default_source_dockerfile() -> String {
+    "Dockerfile".to_string()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppConfig {
     pub active_host_id: String,
     pub hosts: Vec<HostProfile>,
     #[serde(default)]
     pub container_groups: HashMap<String,String>,
+    /// Source-folder bindings, keyed by `<host_id>:<container_name>`.
+    #[serde(default)]
+    pub source_bindings: HashMap<String, SourceBinding>,
     #[serde(default)] pub language:Language,
     #[serde(default)] pub theme:ThemeVariant,
+    /// User-chosen backup/export directory. `None` falls back to the
+    /// platform default (`~/Downloads/DockForge`).
+    #[serde(default)]
+    pub backup_dir: Option<String>,
 }
 
 impl Default for AppConfig {
@@ -95,8 +118,10 @@ impl Default for AppConfig {
             active_host_id,
             hosts: vec![local],
             container_groups: HashMap::new(),
+            source_bindings: HashMap::new(),
             language:Language::English,
             theme:ThemeVariant::DarkSlate,
+            backup_dir: None,
         }
     }
 }

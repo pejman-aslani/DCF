@@ -97,6 +97,48 @@ pub fn build_stream(docker: Docker, project: PathBuf, dockerfile: String, tag: S
 
 pub fn parse_lines(value: &str) -> Vec<String> { value.lines().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string).collect() }
 
+/// Default image tag used when a source binding does not declare one.
+pub fn default_image(container_name: &str) -> String {
+    format!("dockforge/{}:latest", crate::docker::clone::sanitize_repo(container_name))
+}
+
+/// Resolves the source binding for a container. Explicit bindings saved in the
+/// workspace configuration win; otherwise PROGRAM labels written at build time
+/// are used so existing containers keep working without reconfiguration.
+pub fn resolve_source(
+    container: &crate::docker::containers::ContainerInfo,
+    bindings: &HashMap<String, crate::config::SourceBinding>,
+    host_id: &str,
+) -> Option<crate::config::SourceBinding> {
+    let key = format!("{host_id}:{}", container.name);
+    if let Some(binding) = bindings.get(&key)
+        && !binding.path.trim().is_empty()
+    {
+        return Some(binding.clone());
+    }
+    // Build-time labels are only authoritative for DockForge PROGRAM
+    // containers. Other containers keep their source exclusively in the saved
+    // workspace binding so removing a link actually detaches it.
+    if !container.is_program {
+        return None;
+    }
+    let path = container.source_path.clone()?;
+    Some(crate::config::SourceBinding {
+        path,
+        dockerfile: container
+            .source_dockerfile
+            .clone()
+            .filter(|value| !value.trim().is_empty())
+            .unwrap_or_else(|| "Dockerfile".to_string()),
+        build_args: container.source_build_args.clone().unwrap_or_default(),
+        image: container
+            .source_image
+            .clone()
+            .filter(|value| !value.trim().is_empty())
+            .unwrap_or_else(|| default_image(&container.name)),
+    })
+}
+
 /// Lightweight deterministic fingerprint for source directories used by watch mode.
 pub fn fingerprint(project: &Path) -> Result<u64, String> {
     fn walk(path: &Path, state: &mut u64) -> Result<(), String> {
@@ -148,7 +190,12 @@ pub async fn create_program(docker: &Docker, image: &str, name: &str, project: &
 
 pub async fn recreate_program(docker: &Docker, old_id: &str, image: &str, project_path: &str, dockerfile: &str, build_args: &str) -> Result<String, String> {
     let inspected = docker.inspect_container(old_id, None).await.map_err(|e| format!("Could not inspect PROGRAM container: {e}"))?;
-    let old_name = inspected.name.unwrap_or_default().trim_start_matches('/').to_string();
+    let was_running = inspected
+        .state
+        .as_ref()
+        .and_then(|state| state.running)
+        .unwrap_or(false);
+    let old_name = inspected.name.clone().unwrap_or_default().trim_start_matches('/').to_string();
     if old_name.is_empty() { return Err("PROGRAM container has no name.".into()); }
     let mut config: Config<String> = serde_json::from_value(serde_json::to_value(inspected.config.unwrap_or_default()).map_err(|e| e.to_string())?).map_err(|e| format!("Cannot preserve container configuration: {e}"))?;
     config.image = Some(image.to_string());
@@ -171,7 +218,7 @@ pub async fn recreate_program(docker: &Docker, old_id: &str, image: &str, projec
     config.host_config = host_config;
     let temp_name = format!("{old_name}-dockforge-rebuild");
     let new = docker.create_container(Some(CreateContainerOptions { name: temp_name.as_str(), platform: None }), config).await.map_err(|e| format!("Could not create replacement: {e}"))?;
-    if let Err(e) = docker.stop_container(old_id, None).await {
+    if was_running && let Err(e) = docker.stop_container(old_id, None).await {
         let _=docker.remove_container(&new.id, None).await;
         return Err(format!("Original could not stop; replacement removed: {e}"));
     }
@@ -205,6 +252,114 @@ pub async fn program_spec(docker: &Docker, id: &str) -> Result<ProgramSpec,Strin
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::config::SourceBinding;
+    use crate::docker::containers::{ContainerInfo, ContainerState, Health};
+
+    fn container(name: &str, program: bool) -> ContainerInfo {
+        ContainerInfo {
+            id: format!("{name}-id"),
+            name: name.to_string(),
+            image: "demo:latest".to_string(),
+            command: String::new(),
+            state: ContainerState::Running,
+            status: "Up".to_string(),
+            health: Health::None,
+            ports: Vec::new(),
+            is_program: program,
+            source_path: program.then(|| "/srv/program".to_string()),
+            source_dockerfile: program.then(|| "Dockerfile.dev".to_string()),
+            source_build_args: program.then(|| "MODE=dev".to_string()),
+            source_image: program.then(|| "dockforge/program:latest".to_string()),
+            group: None,
+        }
+    }
+
     #[test] fn detects_project_types() { let p=std::env::temp_dir().join(format!("dockforge-detect-{}", std::process::id())); let _=std::fs::create_dir_all(&p); std::fs::write(p.join("package.json"), "{}").unwrap(); assert_eq!(detect_project(&p).0, ProjectLanguage::Node); let _=std::fs::remove_dir_all(p); }
     #[test] fn suggestions_are_dockerfiles() { for l in [ProjectLanguage::Rust,ProjectLanguage::Node,ProjectLanguage::Python,ProjectLanguage::Go] { assert!(suggested_dockerfile(l).starts_with("FROM ")); } }
+
+    #[test] fn explicit_source_binding_wins_over_labels() {
+        let mut bindings = HashMap::new();
+        bindings.insert("local:api".to_string(), SourceBinding { path: "/srv/api".into(), dockerfile: "Dockerfile".into(), build_args: String::new(), image: "dockforge/api:latest".into() });
+        let source = resolve_source(&container("api", true), &bindings, "local").unwrap();
+        assert_eq!(source.path, "/srv/api");
+        assert_eq!(source.image, "dockforge/api:latest");
+    }
+
+    #[test] fn program_labels_are_a_fallback_source() {
+        let source = resolve_source(&container("worker", true), &HashMap::new(), "local").unwrap();
+        assert_eq!(source.path, "/srv/program");
+        assert_eq!(source.dockerfile, "Dockerfile.dev");
+        assert_eq!(source.build_args, "MODE=dev");
+    }
+
+    #[test] fn regular_containers_need_an_explicit_binding() {
+        assert!(resolve_source(&container("plain", false), &HashMap::new(), "local").is_none());
+    }
+
+    #[tokio::test]
+    #[ignore = "requires a local Docker daemon with busybox:latest"]
+    async fn upgrade_recreates_generic_container() {
+        use bollard::container::{CreateContainerOptions, StartContainerOptions};
+
+        let docker = Docker::connect_with_local_defaults().unwrap();
+        let dir = std::env::temp_dir().join(format!("dockforge-upgrade-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("Dockerfile"),
+            "FROM busybox:latest\nRUN echo v1 > /version\nCMD [\"sh\", \"-c\", \"cat /version; sleep 300\"]\n",
+        )
+        .unwrap();
+        let tag = format!("dockforge/upgrade-test-{}:latest", std::process::id());
+        let context = make_context(&dir, "Dockerfile").unwrap();
+        let options = BuildImageOptions::<String> {
+            dockerfile: "context/Dockerfile".into(),
+            t: tag.clone(),
+            rm: true,
+            ..Default::default()
+        };
+        let mut stream = docker.build_image(options, None, Some(context));
+        while let Some(item) = stream.next().await {
+            let info = item.unwrap();
+            assert!(info.error.is_none(), "build failed: {:?}", info.error);
+        }
+
+        let name = format!("dockforge-upgrade-test-{}", std::process::id());
+        let config = Config::<String> {
+            image: Some(tag.clone()),
+            cmd: Some(vec!["sh".into(), "-c".into(), "cat /version; sleep 300".into()]),
+            labels: Some(HashMap::from([("dockforge.test".to_string(), "keep".to_string())])),
+            ..Default::default()
+        };
+        let created = docker
+            .create_container(Some(CreateContainerOptions { name: name.as_str(), platform: None }), config)
+            .await
+            .unwrap();
+        docker
+            .start_container(&created.id, None::<StartContainerOptions<String>>)
+            .await
+            .unwrap();
+
+        let new_id = recreate_program(&docker, &created.id, &tag, &dir.display().to_string(), "Dockerfile", "")
+            .await
+            .unwrap();
+        let inspected = docker.inspect_container(&new_id, None).await.unwrap();
+        assert_eq!(inspected.name.as_deref(), Some(format!("/{name}").as_str()));
+        assert!(inspected.state.as_ref().and_then(|state| state.running).unwrap_or(false));
+        let labels = inspected.config.and_then(|config| config.labels).unwrap_or_default();
+        assert_eq!(labels.get("dockforge.test").map(String::as_str), Some("keep"));
+        assert_eq!(labels.get("io.dockforge.project_path").map(String::as_str), Some(dir.display().to_string().as_str()));
+
+        let _ = docker
+            .remove_container(
+                &new_id,
+                Some(bollard::container::RemoveContainerOptions {
+                    force: true,
+                    ..Default::default()
+                }),
+            )
+            .await;
+        let _ = docker.remove_image(&tag, None, None).await;
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

@@ -5,7 +5,7 @@ use crate::theme;
 use crate::ui::charts;
 use crate::ui::components::{self, hrow, hrow_aligned};
 use crate::ui::icons;
-use iced::widget::{button, column, container, scrollable, Space};
+use iced::widget::{button, column, container, scrollable, text_input, Space};
 use iced::{Alignment, Border, Color, Element, Length};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -76,11 +76,13 @@ pub fn view<'a>(
     stats: &'a std::collections::HashMap<String, StatsHistory>,
     pending: &'a std::collections::HashMap<String, ContainerOp>,
     selected: &'a std::collections::HashSet<String>,
+    bulk_group: &'a str,
     import_path: &'a str,
     import_open: bool,
     notice: Option<&'a str>,
     loading: bool,
     error: Option<&'a str>,
+    upgrading: Option<&'a str>,
 ) -> Element<'a, Message> {
     let p = theme::palette();
     let running = containers.iter().filter(|c| c.state.is_running()).count();
@@ -106,12 +108,12 @@ pub fn view<'a>(
             7,
             vec![
                 components::spinner(components::anim_phase(), 12.0, p.text_primary),
-                text("Refresh").size(12).into(),
+                text("Refresh").size(13).into(),
             ],
         )
         .into()
     } else {
-        text(components::icon_label(icons::REFRESH, "Refresh")).size(12).into()
+        components::icon_text(icons::REFRESH, "Refresh", p.text_primary, 13.0)
     };
     let refresh = button(refresh_label)
         .padding([8, 14])
@@ -142,7 +144,7 @@ pub fn view<'a>(
     for option in StatusFilter::ALL {
         let active = option == filter;
         filter_tabs.push(
-            button(text(option.label()).size(12))
+            button(text(option.label()).size(13))
                 .padding([6, 11])
                 .style(theme::nav_button(active))
                 .on_press(Message::ContainerFilterChanged(option))
@@ -176,20 +178,19 @@ pub fn view<'a>(
     let sort_controls = hrow(
         4,
         vec![
-            text("Sort by").size(10).color(p.text_muted).into(),
+            text("Sort by").size(12).color(p.text_muted).into(),
             sort_button(ContainerSort::Name, sort),
             sort_button(ContainerSort::State, sort),
             sort_button(ContainerSort::Image, sort),
         ],
     );
 
-    let group_button = button(
-        text(components::icon_label(
-            icons::GROUP,
-            if grouped { "Grouped" } else { "Group by family" },
-        ))
-        .size(12),
-    )
+    let group_button = button(components::icon_text(
+        icons::GROUP,
+        if grouped { "Grouped" } else { "Group by family" },
+        if grouped { p.accent_cyan } else { p.text_muted },
+        13.0,
+    ))
     .padding([6, 11])
     .style(theme::nav_button(grouped))
     .on_press(Message::ContainerGroupingToggled);
@@ -234,8 +235,8 @@ pub fn view<'a>(
                 hrow(
                     9,
                     vec![
-                        text(icons::WARNING).size(12).color(p.status_error).into(),
-                        text(err).size(12).color(p.status_error).into(),
+                        icons::icon(icons::WARNING, 16.0, p.status_error),
+                        text(err).size(13).color(p.status_error).into(),
                         components::spacer(),
                         components::action_button(
                             icons::CLOSE,
@@ -263,6 +264,12 @@ pub fn view<'a>(
 
     // ------------------------------------------------------------ bulk actions --
     if !selected.is_empty() {
+        let group_input = text_input("Assign selected to group…", bulk_group)
+            .on_input(Message::BulkContainerGroupChanged)
+            .on_submit(Message::BulkAssignContainerGroup)
+            .padding(6)
+            .width(Length::Fixed(190.0))
+            .style(theme::dark_input);
         let bulk = hrow(
             6,
             vec![
@@ -274,6 +281,8 @@ pub fn view<'a>(
                 components::action_button(icons::RESTART, "Restart", components::ButtonKind::Secondary, Some(Message::BulkContainerAction(ContainerOp::Restart))),
                 components::action_button(icons::STOP, "Shutdown (30s)", components::ButtonKind::Secondary, Some(Message::BulkContainerAction(ContainerOp::Shutdown))),
                 components::action_button(icons::PAUSE, "Pause", components::ButtonKind::Secondary, Some(Message::BulkContainerAction(ContainerOp::Pause))),
+                group_input.into(),
+                components::action_button(icons::GROUP, "Assign group", components::ButtonKind::Secondary, Some(Message::BulkAssignContainerGroup)),
                 components::spacer(),
                 components::action_button(icons::EXPORT, "Export selected", components::ButtonKind::Primary, Some(Message::BulkExportContainers)),
                 components::action_button(icons::CLOSE, "Clear selection", components::ButtonKind::Ghost, Some(Message::SelectVisibleContainers(selected.iter().cloned().collect()))),
@@ -364,8 +373,8 @@ pub fn view<'a>(
         )
     } else {
         match view_mode {
-            ViewMode::Cards => cards_grid(&filtered, stats, pending, selected, grouped),
-            ViewMode::Table => table_view(&filtered, stats, pending, selected, grouped),
+            ViewMode::Cards => cards_grid(&filtered, stats, pending, selected, grouped, upgrading),
+            ViewMode::Table => table_view(&filtered, stats, pending, selected, grouped, upgrading),
         }
     };
 
@@ -394,8 +403,8 @@ fn filter_chip<'a>(
         6,
         vec![
             components::status_dot(color, 6.0),
-            iced::widget::text(count.to_string()).size(12).color(color).into(),
-            text(label).size(10).color(theme::palette().text_muted).into(),
+            iced::widget::text(count.to_string()).size(13).color(color).into(),
+            text(label).size(12).color(theme::palette().text_muted).into(),
         ],
     );
     button(content)
@@ -411,8 +420,8 @@ fn stat_pill<'a>(label: &str, count: usize, color: Color) -> Element<'a, Message
             6,
             vec![
                 components::status_dot(color, 6.0),
-                iced::widget::text(count.to_string()).size(12).color(color).into(),
-                text(label).size(10).color(color).into(),
+                iced::widget::text(count.to_string()).size(13).color(color).into(),
+                text(label).size(12).color(color).into(),
             ],
         ),
     )
@@ -422,50 +431,29 @@ fn stat_pill<'a>(label: &str, count: usize, color: Color) -> Element<'a, Message
 }
 
 fn view_mode_button<'a>(
-    icon: &'a str,
+    icon: &'static str,
     label: &'a str,
     mode: ViewMode,
     current: ViewMode,
 ) -> Element<'a, Message> {
-    button(text(components::icon_label(icon, label)).size(12))
-        .padding([6, 11])
-        .style(theme::nav_button(mode == current))
-        .on_press(Message::ContainerViewChanged(mode))
-        .into()
+    let p = theme::palette();
+    button(components::icon_text(
+        icon,
+        label,
+        if mode == current { p.accent_cyan } else { p.text_muted },
+        13.0,
+    ))
+    .padding([6, 11])
+    .style(theme::nav_button(mode == current))
+    .on_press(Message::ContainerViewChanged(mode))
+    .into()
 }
 
 fn sort_button<'a>(sort: ContainerSort, current: ContainerSort) -> Element<'a, Message> {
-    button(text(sort.label()).size(12))
+    button(text(sort.label()).size(13))
         .padding([6, 10])
         .style(theme::nav_button(sort == current))
         .on_press(Message::ContainerSortChanged(sort))
-        .into()
-}
-
-fn checkbox<'a>(checked: bool, message: Message) -> Element<'a, Message> {
-    let p = theme::palette();
-    let boxed = container(
-        iced::widget::text(if checked { icons::CHECK } else { "" })
-            .size(10)
-            .color(p.bg_primary),
-    )
-    .width(Length::Fixed(16.0))
-    .height(Length::Fixed(16.0))
-    .center_x(Length::Fixed(16.0))
-    .center_y(Length::Fixed(16.0))
-    .style(move |_| container::Style {
-        background: Some(if checked { p.accent_cyan } else { p.bg_primary }.into()),
-        border: Border {
-            color: if checked { p.accent_cyan } else { p.border_subtle },
-            width: 1.0,
-            radius: 4.0.into(),
-        },
-        ..Default::default()
-    });
-    button(boxed)
-        .padding(0)
-        .style(theme::ghost_button)
-        .on_press(message)
         .into()
 }
 
@@ -474,9 +462,9 @@ fn loading_state<'a>() -> Element<'a, Message> {
     container(
         column![
             components::spinner(components::anim_phase(), 26.0, p.accent_cyan),
-            text("Loading containers…").size(14).color(p.text_primary),
+            text("Loading containers…").size(15).color(p.text_primary),
             text("Fetching containers from the Docker engine…")
-                .size(11)
+                .size(13)
                 .color(p.text_muted),
             container(components::loading_bar_auto(p.accent_cyan))
                 .width(Length::Fixed(230.0)),
@@ -517,6 +505,7 @@ fn cards_grid<'a>(
     pending: &'a std::collections::HashMap<String, ContainerOp>,
     selected: &'a std::collections::HashSet<String>,
     grouped: bool,
+    upgrading: Option<&'a str>,
 ) -> Element<'a, Message> {
     let mut grid = column![].spacing(12);
     let mut start = 0;
@@ -536,9 +525,9 @@ fn cards_grid<'a>(
                     hrow(
                         8,
                         vec![
-                            text(icons::GROUP).size(11).color(theme::palette().accent_indigo).into(),
+                            icons::icon(icons::GROUP, 15.0, theme::palette().accent_indigo),
                             text(format!("{}  ·  {}", locale::translate(group), end - start))
-                                .size(11)
+                                .size(13)
                                 .color(theme::palette().text_muted)
                                 .into(),
                         ],
@@ -557,6 +546,8 @@ fn cards_grid<'a>(
                     history,
                     busy,
                     selected.contains(&info.id),
+                    info.source_path.as_ref().is_some_and(|path| !path.trim().is_empty()),
+                    upgrading == Some(info.id.as_str()),
                 ));
             }
             if chunk.len() == 1 {
@@ -590,6 +581,8 @@ fn container_card<'a>(
     stats: Option<&'a StatsHistory>,
     busy: Option<ContainerOp>,
     selected: bool,
+    has_source: bool,
+    is_upgrading: bool,
 ) -> Element<'a, Message> {
     let p = theme::palette();
     let primary_text = p.text_primary;
@@ -597,9 +590,9 @@ fn container_card<'a>(
 
     // Title line ---------------------------------------------------------------
     let mut title_items: Vec<Element<'a, Message>> = vec![
-        checkbox(selected, Message::ContainerSelectionToggled(info.id.clone())),
+        components::checkbox(selected, Message::ContainerSelectionToggled(info.id.clone())),
         components::status_dot(state_color, 7.0),
-        button(text(&info.name).size(15).color(p.text_primary))
+        button(text(&info.name).size(16).color(p.text_primary))
             .padding(0)
             .style(move |_, _| button::Style {
                 background: None,
@@ -620,7 +613,7 @@ fn container_card<'a>(
     title_items.push(components::spacer());
     title_items.push(
         iced::widget::text(format!("#{}", info.short_id()))
-            .size(10)
+            .size(12)
             .color(p.text_muted)
             .into(),
     );
@@ -634,7 +627,7 @@ fn container_card<'a>(
     {
         subtitle.push_str(&format!("  •  {} {}", sample.pids, locale::translate("procs")));
     }
-    let subtitle = text(subtitle).size(10).color(p.text_muted);
+    let subtitle = text(subtitle).size(12).color(p.text_muted);
 
     // Metrics ------------------------------------------------------------------
     let cpu_percent = last_sample.map(|s| s.cpu_percent).unwrap_or(0.0);
@@ -682,7 +675,7 @@ fn container_card<'a>(
                 charts::format_rate(sample.blk_read_bps),
                 charts::format_rate(sample.blk_write_bps)
             ))
-            .size(9)
+            .size(11)
             .color(p.text_muted)
             .into(),
         ),
@@ -713,7 +706,7 @@ fn container_card<'a>(
     let group_row = hrow(
         6,
         vec![
-            text("GROUP").size(9).color(p.text_muted).into(),
+            text("GROUP").size(11).color(p.text_muted).into(),
             group_input.into(),
             components::action_button(
                 icons::CHECK,
@@ -740,8 +733,8 @@ fn container_card<'a>(
         };
         let mut items: Vec<Element<'a, Message>> = vec![
             column![
-                text("SUGGESTED RECOVERY").size(9).color(p.status_warning),
-                text(suggestion).size(10).color(p.text_primary),
+                text("SUGGESTED RECOVERY").size(11).color(p.status_warning),
+                text(suggestion).size(12).color(p.text_primary),
             ]
             .spacing(3)
             .into(),
@@ -774,8 +767,8 @@ fn container_card<'a>(
 
     // Footer -------------------------------------------------------------------
     let ports = ports_row(info);
-    let actions = action_row(info, busy, true, false);
-    let tools = tools_row(info);
+    let actions = action_row(info, busy, true, false, has_source, is_upgrading);
+    let tools = tools_row(info, has_source);
 
     let mut content = column![title_row, subtitle, metrics, ports].spacing(7);
     if let Some(io_line) = io_line {
@@ -820,7 +813,7 @@ fn recovery_suggestion(info: &ContainerInfo) -> &'static str {
     }
 }
 
-fn tools_row<'a>(info: &'a ContainerInfo) -> Element<'a, Message> {
+fn tools_row<'a>(info: &'a ContainerInfo, has_source: bool) -> Element<'a, Message> {
     let id = info.id.clone();
     let top = hrow(
         5,
@@ -828,6 +821,12 @@ fn tools_row<'a>(info: &'a ContainerInfo) -> Element<'a, Message> {
             components::action_button(icons::DETAILS, "Details", components::ButtonKind::Ghost, Some(Message::OpenDetail(id.clone()))),
             components::action_button(icons::LOGS, "Logs", components::ButtonKind::Ghost, Some(Message::OpenLogs(id.clone()))),
             components::action_button(icons::CLONE, "Clone", components::ButtonKind::Ghost, Some(Message::OpenClone(id.clone()))),
+            components::action_button(
+                icons::LINK,
+                if has_source { "Edit source" } else { "Link source" },
+                components::ButtonKind::Ghost,
+                Some(Message::OpenSourceEditor { id: id.clone(), name: info.name.clone() }),
+            ),
         ],
     );
     let bottom = hrow(
@@ -855,10 +854,10 @@ fn metric_tile<'a>(
             hrow(
                 6,
                 vec![
-                    text(label).size(9).color(p.text_muted).into(),
+                    text(label).size(11).color(p.text_muted).into(),
                     components::spacer(),
-                    iced::widget::text(value).size(11).color(color).into(),
-                    iced::widget::text(detail).size(9).color(p.text_muted).into(),
+                    iced::widget::text(value).size(13).color(color).into(),
+                    iced::widget::text(detail).size(11).color(p.text_muted).into(),
                 ],
             ),
             charts::sparkline(data, color, max),
@@ -876,7 +875,7 @@ fn ports_row<'a>(info: &'a ContainerInfo) -> Element<'a, Message> {
         } else {
             format!("{} {}", locale::translate("cmd:"), truncate(&info.command, 52))
         };
-        return text(command).size(9).color(p.text_muted).into();
+        return text(command).size(11).color(p.text_muted).into();
     }
 
     let mut chips = vec![];
@@ -886,7 +885,7 @@ fn ports_row<'a>(info: &'a ContainerInfo) -> Element<'a, Message> {
     if info.ports.len() > 4 {
         chips.push(
             iced::widget::text(format!("+{}", info.ports.len() - 4))
-                .size(9)
+                .size(11)
                 .color(p.text_muted)
                 .into(),
         );
@@ -899,9 +898,29 @@ fn action_row<'a>(
     busy: Option<ContainerOp>,
     compact: bool,
     with_tools: bool,
+    has_source: bool,
+    is_upgrading: bool,
 ) -> Element<'a, Message> {
     let p = theme::palette();
     let id = info.id.clone();
+
+    if is_upgrading {
+        return container(
+            hrow(
+                7,
+                vec![
+                    components::spinner(components::anim_phase(), 11.0, p.accent_cyan),
+                    text("Upgrading…")
+                        .size(13)
+                        .color(p.accent_cyan)
+                        .into(),
+                ],
+            ),
+        )
+        .padding([4, 9])
+        .style(theme::badge_style(p.accent_cyan))
+        .into();
+    }
 
     if let Some(op) = busy {
         return container(
@@ -910,7 +929,7 @@ fn action_row<'a>(
                 vec![
                     components::spinner(components::anim_phase(), 11.0, p.status_warning),
                     text(format!("{}…", locale::translate(op.verb())))
-                        .size(11)
+                        .size(13)
                         .color(p.status_warning)
                         .into(),
                 ],
@@ -937,9 +956,29 @@ fn action_row<'a>(
         } else if info.state.can_unpause() {
             items.push(icon_action(icons::PLAY, id.clone(), ContainerOp::Unpause, true));
         }
+        if has_source {
+            items.push(
+                button(icons::icon(icons::UPGRADE, 17.0, p.accent_cyan))
+                    .padding([5, 8])
+                    .style(theme::secondary_button)
+                    .on_press(Message::UpgradeContainer(id.clone()))
+                    .into(),
+            );
+        } else {
+            items.push(
+                button(icons::icon(icons::LINK, 16.0, p.text_muted))
+                    .padding([5, 8])
+                    .style(theme::ghost_button)
+                    .on_press(Message::OpenSourceEditor {
+                        id: id.clone(),
+                        name: info.name.clone(),
+                    })
+                    .into(),
+            );
+        }
         items.push(
-            button(iced::widget::text(icons::REMOVE).size(13).color(p.status_error))
-                .padding([4, 7])
+            button(icons::icon(icons::REMOVE, 17.0, p.status_error))
+                .padding([5, 8])
                 .style(theme::ghost_button)
                 .on_press(Message::RequestRemove(id))
                 .into(),
@@ -966,14 +1005,22 @@ fn action_row<'a>(
     } else if info.state.can_unpause() {
         items.push(components::action_button(icons::PLAY, "Resume", components::ButtonKind::Primary, Some(Message::ContainerAction { id: id.clone(), op: ContainerOp::Unpause })));
     }
+    if has_source {
+        items.push(components::action_button(icons::UPGRADE, "Upgrade", components::ButtonKind::Secondary, Some(Message::UpgradeContainer(id.clone()))));
+    }
     items.push(components::spacer());
     items.push(components::action_button(icons::REMOVE, "Remove", components::ButtonKind::Danger, Some(Message::RequestRemove(id))));
     hrow(6, items).into()
 }
 
-fn icon_action<'a>(icon: &'a str, id: String, op: ContainerOp, primary: bool) -> Element<'a, Message> {
-    button(iced::widget::text(icon).size(12))
-        .padding([4, 7])
+fn icon_action<'a>(icon: &'static str, id: String, op: ContainerOp, primary: bool) -> Element<'a, Message> {
+    let kind = if primary {
+        components::ButtonKind::Primary
+    } else {
+        components::ButtonKind::Secondary
+    };
+    button(icons::icon(icon, 17.0, components::button_icon_color(kind, true)))
+        .padding([6, 8])
         .style(if primary {
             theme::primary_button as fn(&iced::Theme, button::Status) -> button::Style
         } else {
@@ -993,12 +1040,13 @@ fn table_view<'a>(
     pending: &'a std::collections::HashMap<String, ContainerOp>,
     selected: &'a std::collections::HashSet<String>,
     grouped: bool,
+    upgrading: Option<&'a str>,
 ) -> Element<'a, Message> {
     let p = theme::palette();
     let primary_text = p.text_primary;
     let header = table_row(
         vec![
-            (table_header("NAME"), Length::FillPortion(3)),
+            (hrow(6, vec![components::checkbox(!containers.is_empty() && containers.iter().all(|c| selected.contains(&c.id)), Message::SelectVisibleContainers(containers.iter().map(|c|c.id.clone()).collect())), table_header("NAME")]).into(), Length::FillPortion(3)),
             (table_header("IMAGE"), Length::FillPortion(3)),
             (table_header("FAMILY"), Length::FillPortion(2)),
             (table_header("STATE"), Length::FillPortion(2)),
@@ -1022,13 +1070,13 @@ fn table_view<'a>(
                     hrow(
                         7,
                         vec![
-                            text(icons::GROUP).size(10).color(p.accent_indigo).into(),
+                            icons::icon(icons::GROUP, 14.0, p.accent_indigo),
                             text(format!(
                                 "{}  ·  {}",
                                 locale::translate(group),
                                 containers.iter().filter(|item| item.group.as_deref().unwrap_or("Ungrouped") == group).count()
                             ))
-                            .size(11)
+                            .size(13)
                             .color(p.accent_indigo)
                             .into(),
                         ],
@@ -1063,9 +1111,9 @@ fn table_view<'a>(
         let name_cell: Element<'a, Message> = hrow(
             6,
             vec![
-                checkbox(selected.contains(&c.id), Message::ContainerSelectionToggled(c.id.clone())),
+                components::checkbox(selected.contains(&c.id), Message::ContainerSelectionToggled(c.id.clone())),
                 column![
-                    button(text(&c.name).size(13).color(p.text_primary))
+                    button(text(&c.name).size(14).color(p.text_primary))
                         .padding(0)
                         .style(move |_, _| button::Style {
                             background: None,
@@ -1075,7 +1123,7 @@ fn table_view<'a>(
                         })
                         .on_press(Message::OpenDetail(c.id.clone())),
                     iced::widget::text(format!("#{}", c.short_id()))
-                        .size(9)
+                        .size(11)
                         .color(p.text_muted),
                 ]
                 .spacing(1)
@@ -1083,13 +1131,20 @@ fn table_view<'a>(
             ],
         )
         .into();
-        let image_cell: Element<'a, Message> = text(truncate(&c.image, 34)).size(11).color(p.text_muted).into();
-        let group_cell: Element<'a, Message> = text(c.group.as_deref().unwrap_or("—")).size(10).color(p.accent_indigo).into();
+        let image_cell: Element<'a, Message> = text(truncate(&c.image, 34)).size(13).color(p.text_muted).into();
+        let group_cell: Element<'a, Message> = text(c.group.as_deref().unwrap_or("—")).size(12).color(p.accent_indigo).into();
         let state_cell: Element<'a, Message> = components::pill(c.state.label(), state_color);
-        let cpu_cell: Element<'a, Message> = iced::widget::text(cpu).size(11).color(p.accent_cyan).into();
-        let mem_cell: Element<'a, Message> = iced::widget::text(mem).size(11).color(p.text_primary).into();
-        let ports_cell: Element<'a, Message> = iced::widget::text(ports).size(10).color(p.text_muted).into();
-        let actions_cell = action_row(c, pending.get(&c.id).copied(), true, false);
+        let cpu_cell: Element<'a, Message> = iced::widget::text(cpu).size(13).color(p.accent_cyan).into();
+        let mem_cell: Element<'a, Message> = iced::widget::text(mem).size(13).color(p.text_primary).into();
+        let ports_cell: Element<'a, Message> = iced::widget::text(ports).size(12).color(p.text_muted).into();
+        let actions_cell = action_row(
+            c,
+            pending.get(&c.id).copied(),
+            true,
+            false,
+            c.source_path.as_ref().is_some_and(|path| !path.trim().is_empty()),
+            upgrading == Some(c.id.as_str()),
+        );
 
         rows = rows.push(table_row(
             vec![
@@ -1114,7 +1169,7 @@ fn table_view<'a>(
 }
 
 fn table_header(label: &str) -> Element<'_, Message> {
-    text(label).size(10).color(theme::palette().text_muted).into()
+    text(label).size(12).color(theme::palette().text_muted).into()
 }
 
 fn table_row(
