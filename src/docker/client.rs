@@ -1,5 +1,5 @@
 use crate::config::{DockerEndpoint, HostProfile};
-use crate::docker::ssh_tunnel::SshTunnel;
+use crate::docker::ssh_tunnel::{SshTunnel, SshTunnelTarget};
 use bollard::{API_DEFAULT_VERSION, Docker};
 use std::sync::Arc;
 
@@ -30,11 +30,27 @@ impl std::fmt::Debug for DockerConnection {
     }
 }
 
+/// Normalizes a configured local endpoint to the `//./pipe/name` form that
+/// bollard's named-pipe connector expects.
+#[cfg(windows)]
+fn named_pipe_path(path: &str) -> String {
+    let trimmed = path.trim();
+    let without_scheme = trimmed.strip_prefix("npipe://").unwrap_or(trimmed);
+    without_scheme.replace('\\', "/")
+}
+
 impl DockerConnection {
     pub async fn connect(profile: &HostProfile) -> Result<Self, String> {
         match &profile.endpoint {
             DockerEndpoint::LocalSocket { path } => {
                 let path_str = path.to_string_lossy().to_string();
+                #[cfg(windows)]
+                let docker = {
+                    let pipe = named_pipe_path(&path_str);
+                    Docker::connect_with_named_pipe(&pipe, 120, API_DEFAULT_VERSION)
+                        .map_err(|e| format!("Named pipe error: {e}"))?
+                };
+                #[cfg(not(windows))]
                 let docker = Docker::connect_with_unix(&path_str, 120, API_DEFAULT_VERSION)
                     .map_err(|e| format!("Unix socket error: {e}"))?;
                 docker
@@ -98,9 +114,32 @@ impl DockerConnection {
                     remote_socket,
                 )
                 .await?;
-                let sock_str = tunnel.local_socket().to_string_lossy().to_string();
-                let docker = Docker::connect_with_unix(&sock_str, 120, API_DEFAULT_VERSION)
-                    .map_err(|e| format!("SSH tunnel socket error: {e}"))?;
+                let docker = match tunnel.target() {
+                    SshTunnelTarget::UnixSocket(path) => {
+                        #[cfg(not(windows))]
+                        {
+                            Docker::connect_with_unix(
+                                &path.to_string_lossy(),
+                                120,
+                                API_DEFAULT_VERSION,
+                            )
+                            .map_err(|e| format!("SSH tunnel socket error: {e}"))?
+                        }
+                        #[cfg(windows)]
+                        {
+                            return Err(format!(
+                                "Unix socket SSH tunnels are not available on Windows: {}",
+                                path.display()
+                            ));
+                        }
+                    }
+                    SshTunnelTarget::Tcp(local_port) => Docker::connect_with_http(
+                        &format!("http://127.0.0.1:{local_port}"),
+                        120,
+                        API_DEFAULT_VERSION,
+                    )
+                    .map_err(|e| format!("SSH tunnel TCP error: {e}"))?,
+                };
                 docker
                     .ping()
                     .await

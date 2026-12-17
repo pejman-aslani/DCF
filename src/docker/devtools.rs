@@ -12,7 +12,12 @@ fn compose_file(dir:&Path)->Result<PathBuf,String>{
 fn endpoint_args(host:&HostProfile)->Vec<String>{
     let mut args=Vec::new();
     match &host.endpoint {
-        DockerEndpoint::LocalSocket{path}=>args.extend(["--host".into(),format!("unix://{}",path.display())]),
+        DockerEndpoint::LocalSocket{path}=>{
+            #[cfg(windows)]
+            args.extend(["--host".into(),format!("npipe://{}",path.display().to_string().replace('\\',"/"))]);
+            #[cfg(not(windows))]
+            args.extend(["--host".into(),format!("unix://{}",path.display())]);
+        }
         DockerEndpoint::Tcp{url}=>args.extend(["--host".into(),url.clone()]),
         DockerEndpoint::Tls{url,ca_path,cert_path,key_path}=>{args.extend(["--host".into(),url.clone(),"--tlsverify".into(),"--tlscacert".into(),ca_path.display().to_string(),"--tlscert".into(),cert_path.display().to_string(),"--tlskey".into(),key_path.display().to_string()]);}
         DockerEndpoint::Ssh{user,host,port,..}=>args.extend(["--host".into(),format!("ssh://{user}@{host}:{port}")]),

@@ -1,3 +1,6 @@
+// Hide the console window for release builds on Windows.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 mod app;
 mod host_monitor;
 mod locale;

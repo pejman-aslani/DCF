@@ -39,7 +39,7 @@ impl Default for ConnectModalState {
         Self {
             kind: EndpointKind::Ssh,
             name: String::new(),
-            socket_path: "/var/run/docker.sock".to_string(),
+            socket_path: crate::config::local_socket_placeholder().to_string(),
             tcp_url: "tcp://127.0.0.1:2375".to_string(),
             ca_path: String::new(),
             cert_path: String::new(),
@@ -141,7 +141,7 @@ pub fn view<'a>(state: &'a ConnectModalState) -> Element<'a, Message> {
     let fields: Element<'a, Message> = match state.kind {
         EndpointKind::Local => column![
             text("Unix Socket Path").size(13).color(theme::palette().text_muted),
-            crate::locale::text_input("/var/run/docker.sock", &state.socket_path)
+            crate::locale::text_input(crate::config::local_socket_placeholder(), &state.socket_path)
                 .on_input(Message::ConnectSocketChanged)
                 .padding(10)
                 .style(theme::dark_input),

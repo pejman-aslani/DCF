@@ -557,7 +557,7 @@ impl DockForgeApp {
             Message::PruneDockerDisk=>{let Some(docker)=self.docker()else{return Task::none()};let Some(host)=self.config.active_host().cloned()else{return Task::none()};self.devtools.busy=true;Task::perform(async move{let (images,image_bytes)=images::prune(&docker).await?;let (volumes,volume_bytes)=volumes::prune(&docker).await?;let build=devtools::prune_build_cache(host).await.unwrap_or_else(|e|format!("Build cache prune unavailable: {e}"));Ok(format!("Removed {images} dangling images ({}), {volumes} unused volumes ({}). {build}",format_bytes(image_bytes.max(0) as u64),format_bytes(volume_bytes.max(0) as u64)))},Message::DiskPruneFinished)}
             Message::DiskPruneFinished(result)=>{self.devtools.busy=false;match result{Ok(summary)=>{self.devtools.notice=Some(summary);self.devtools.error=None;return self.update(Message::RefreshDiskUsage)},Err(error)=>self.devtools.error=Some(error)}Task::none()}
             Message::SuggestServicePort=>{let Some(endpoint)=self.config.active_host().map(|host|&host.endpoint)else{return Task::none()};if !matches!(endpoint,crate::config::DockerEndpoint::LocalSocket{..}){self.images.notice=Some("Port suggestions can only probe this machine; the active Docker host is remote.".into());return Task::none()}let udp=self.images.service_kind=="asterisk";let port=if udp{std::net::UdpSocket::bind(("127.0.0.1",0)).ok().and_then(|socket|socket.local_addr().ok()).map(|address|address.port())}else{std::net::TcpListener::bind(("127.0.0.1",0)).ok().and_then(|listener|listener.local_addr().ok()).map(|address|address.port())};if let Some(port)=port{self.images.service_port=port.to_string();self.images.notice=Some(format!("Suggested locally available {} port {port}; Docker will validate it when starting the container.",if udp{"UDP"}else{"TCP"}));}Task::none()}
-            Message::OpenServiceInBrowser=>{if !matches!(self.config.active_host().map(|host|&host.endpoint),Some(crate::config::DockerEndpoint::LocalSocket{..})){self.images.error=Some("Browser shortcuts are available only for a local Docker host.".into());return Task::none()}let Ok(port)=self.images.service_port.parse::<u16>()else{self.images.error=Some("Choose a valid published port first.".into());return Task::none()};Task::perform(async move{tokio::process::Command::new("xdg-open").arg(format!("http://127.0.0.1:{port}")).spawn().map_err(|e|format!("Could not open browser: {e}"))?;Ok(format!("Opened http://127.0.0.1:{port}"))},Message::ImageActionFinished)}
+            Message::OpenServiceInBrowser=>{if !matches!(self.config.active_host().map(|host|&host.endpoint),Some(crate::config::DockerEndpoint::LocalSocket{..})){self.images.error=Some("Browser shortcuts are available only for a local Docker host.".into());return Task::none()}let Ok(port)=self.images.service_port.parse::<u16>()else{self.images.error=Some("Choose a valid published port first.".into());return Task::none()};Task::perform(async move{open_url_in_browser(format!("http://127.0.0.1:{port}")).await},Message::ImageActionFinished)}
             Message::HostMonitorLoaded(Ok(mut sample)) => {
                 if let Some((previous_total,previous_idle))=self.host_cpu_previous {
                     let total=sample.cpu_total.saturating_sub(previous_total); let idle=sample.cpu_idle.saturating_sub(previous_idle);
@@ -2461,6 +2461,33 @@ fn expand_path(input: &str) -> PathBuf {
         return dirs.home_dir().join(rest);
     }
     PathBuf::from(trimmed)
+}
+
+async fn open_url_in_browser(url: String) -> Result<String, String> {
+    let mut command = {
+        #[cfg(target_os = "windows")]
+        {
+            let mut cmd = tokio::process::Command::new("cmd");
+            cmd.args(["/C", "start", "", &url]);
+            cmd
+        }
+        #[cfg(target_os = "macos")]
+        {
+            let mut cmd = tokio::process::Command::new("open");
+            cmd.arg(&url);
+            cmd
+        }
+        #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+        {
+            let mut cmd = tokio::process::Command::new("xdg-open");
+            cmd.arg(&url);
+            cmd
+        }
+    };
+    command
+        .spawn()
+        .map_err(|e| format!("Could not open browser: {e}"))?;
+    Ok(format!("Opened {url}"))
 }
 
 async fn write_log_file(name: String, content: String, directory: PathBuf) -> Result<String, String> {

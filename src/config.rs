@@ -38,7 +38,13 @@ pub enum DockerEndpoint {
 impl DockerEndpoint {
     pub fn display_uri(&self) -> String {
         match self {
-            Self::LocalSocket { path } => format!("unix://{}", path.display()),
+            Self::LocalSocket { path } => {
+                if cfg!(windows) {
+                    format!("npipe://{}", path.display().to_string().replace('\\', "/"))
+                } else {
+                    format!("unix://{}", path.display())
+                }
+            }
             Self::Tcp { url } => url.clone(),
             Self::Tls { url, .. } => url.clone(),
             Self::Ssh {
@@ -170,16 +176,42 @@ impl AppConfig {
     }
 }
 
+/// Default endpoint path shown for a local Docker host on this platform.
+pub fn local_socket_placeholder() -> &'static str {
+    if cfg!(windows) {
+        "//./pipe/docker_engine"
+    } else {
+        "/var/run/docker.sock"
+    }
+}
+
 pub fn detect_local_socket() -> PathBuf {
-    let default_sock = PathBuf::from("/var/run/docker.sock");
-    if default_sock.exists() {
-        return default_sock;
-    }
-    if let Ok(runtime_dir) = std::env::var("XDG_RUNTIME_DIR") {
-        let rootless = PathBuf::from(runtime_dir).join("docker.sock");
-        if rootless.exists() {
-            return rootless;
+    #[cfg(windows)]
+    {
+        if let Ok(host) = std::env::var("DOCKER_HOST") {
+            let host = host.trim();
+            if let Some(rest) = host.strip_prefix("npipe://")
+                && !rest.is_empty()
+            {
+                return PathBuf::from(rest.replace('\\', "/"));
+            }
         }
+        // Docker Desktop (WSL2 / Hyper-V) and Docker Engine for Windows expose
+        // the engine on this named pipe.
+        return PathBuf::from(local_socket_placeholder());
     }
-    default_sock
+    #[cfg(not(windows))]
+    {
+        let default_sock = PathBuf::from("/var/run/docker.sock");
+        if default_sock.exists() {
+            return default_sock;
+        }
+        if let Ok(runtime_dir) = std::env::var("XDG_RUNTIME_DIR") {
+            let rootless = PathBuf::from(runtime_dir).join("docker.sock");
+            if rootless.exists() {
+                return rootless;
+            }
+        }
+        default_sock
+    }
 }
